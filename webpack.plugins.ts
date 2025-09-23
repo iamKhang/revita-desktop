@@ -6,5 +6,10 @@ const ForkTsCheckerWebpackPlugin: typeof IForkTsCheckerWebpackPlugin = require('
 export const plugins = [
   new ForkTsCheckerWebpackPlugin({
     logger: 'webpack-infrastructure',
+    typescript: {
+      configFile: 'tsconfig.json',
+    },
+    async: true,
+    formatter: 'basic',
   }),
 ];
