@@ -62,5 +62,53 @@ export interface SkipPatientResponse {
   status: string;
 }
 
-export type AppMode = 'counter' | 'clinic';
-export type AppStep = 'select-mode' | 'select-counter' | 'counter-dashboard';
+// Kiosk types
+export type AppMode = 'counter' | 'clinic' | 'kiosk';
+export type AppStep = 'select-mode' | 'select-counter' | 'counter-dashboard' | 'kiosk';
+
+export interface TakeNumberRequest {
+  patientName?: string;
+  patientAge?: number;
+  patientGender?: 'MALE' | 'FEMALE' | 'OTHER';
+  isPregnant?: boolean;
+  isDisabled?: boolean;
+  isElderly?: boolean;
+  isVIP?: boolean;
+  notes?: string;
+  patientProfileCode?: string;
+  appointmentCode?: string;
+}
+
+export interface TakeNumberTicket {
+  ticketId: string;
+  queueNumber: string;
+  counterId: string;
+  counterCode: string;
+  counterName: string;
+  patientName: string;
+  patientAge: number;
+  priorityScore: number;
+  priorityLevel: string;
+  estimatedWaitTime: number;
+  assignedAt: string;
+}
+
+export interface TakeNumberResponse {
+  success: boolean;
+  ticket: TakeNumberTicket;
+  patientInfo: {
+    name: string;
+    age: number;
+    gender: 'MALE' | 'FEMALE' | 'OTHER';
+    hasAppointment: boolean;
+  };
+}
+
+// Global window interface for kiosk bridge
+declare global {
+  interface Window {
+    kiosk?: {
+      printOrSaveTicket: (html: string) => Promise<void>;
+    };
+  }
+}

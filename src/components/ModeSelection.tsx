@@ -62,6 +62,27 @@ const ModeSelection: React.FC<ModeSelectionProps> = ({ onSelectMode }) => {
               </ul>
             </div>
           </div>
+
+          {/* Kiosk bốc số */}
+          <div 
+            className="cursor-pointer border-2 border-gray-200 p-8 hover:border-gray-400 transition-colors"
+            onClick={() => onSelectMode('kiosk')}
+          >
+            <div className="text-center">
+              <h2 className="text-3xl font-semibold text-gray-900 mb-4">
+                Kiosk Bốc Số
+              </h2>
+              <p className="text-lg text-gray-600 mb-6">
+                Bệnh nhân tự thao tác để lấy số
+              </p>
+              <ul className="text-base text-gray-600 text-left space-y-2">
+                <li>• Nhập tên, tuổi, giới tính</li>
+                <li>• Chọn ưu tiên: mang thai/khuyết tật/VIP</li>
+                <li>• Hỗ trợ mã hồ sơ, lịch khám, QR</li>
+                <li>• Hiển thị phiếu khám sau khi bốc số</li>
+              </ul>
+            </div>
+          </div>
         </div>
       </div>
     </div>

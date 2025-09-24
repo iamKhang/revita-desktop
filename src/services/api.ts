@@ -6,7 +6,9 @@ import {
   CurrentPatientResponse, 
   QueueResponse, 
   NextPatientResponse, 
-  SkipPatientResponse 
+  SkipPatientResponse,
+  TakeNumberRequest,
+  TakeNumberResponse,
 } from '../types';
 
 const API_BASE_URL = 'http://localhost:3000';
@@ -84,6 +86,17 @@ class ApiService {
           patientProfileId,
           roomId,
         }),
+      }
+    );
+  }
+
+  // Kiosk: Bốc số cho bệnh nhân
+  async takeNumber(payload: TakeNumberRequest): Promise<TakeNumberResponse> {
+    return this.request<TakeNumberResponse>(
+      '/api/take-number/take',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
       }
     );
   }
