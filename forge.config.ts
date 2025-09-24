@@ -20,6 +20,8 @@ const config: ForgeConfig = {
   plugins: [
     new AutoUnpackNativesPlugin({}),
     new WebpackPlugin({
+      port: 9000,
+      loggerPort: 9001,
       mainConfig,
       renderer: {
         config: rendererConfig,
@@ -34,6 +36,13 @@ const config: ForgeConfig = {
           },
         ],
       },
+      devContentSecurityPolicy:
+        "default-src 'self' data:; " +
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " + // dev cần 'unsafe-eval' vì source maps
+        "style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data:; " +
+        "font-src 'self' data:; " +
+        "connect-src 'self' http://localhost:3000 ws://localhost:3000",
     }),
     // Fuses are used to enable/disable various Electron functionality
     // at package time, before code signing the application

@@ -20,4 +20,9 @@ export const rendererConfig: Configuration = {
   resolve: {
     extensions: ['.js', '.ts', '.jsx', '.tsx', '.css'],
   },
+  devServer: {
+    port: 9000,
+    host: 'localhost',
+    allowedHosts: 'all',
+  },
 };

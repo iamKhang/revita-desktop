@@ -1,0 +1,95 @@
+// API service for Desktop Counter App
+
+import { 
+  Counter, 
+  CountersResponse, 
+  CurrentPatientResponse, 
+  QueueResponse, 
+  NextPatientResponse, 
+  SkipPatientResponse 
+} from '../types';
+
+const API_BASE_URL = 'http://localhost:3000';
+
+class ApiService {
+  private async request<T>(endpoint: string, options?: RequestInit): Promise<T> {
+    try {
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        headers: {
+          'Content-Type': 'application/json',
+          ...options?.headers,
+        },
+        ...options,
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error(`API request failed for ${endpoint}:`, error);
+      throw error;
+    }
+  }
+
+  // Lấy danh sách counters
+  async getCounters(): Promise<CountersResponse> {
+    return this.request<CountersResponse>('/api/counter-assignment/counters');
+  }
+
+  // Lấy bệnh nhân hiện tại
+  async getCurrentPatient(counterId: string): Promise<CurrentPatientResponse> {
+    return this.request<CurrentPatientResponse>(
+      `/api/counter-assignment/counters/${counterId}/current-patient`
+    );
+  }
+
+  // Lấy hàng đợi
+  async getQueue(counterId: string): Promise<QueueResponse> {
+    return this.request<QueueResponse>(
+      `/api/counter-assignment/counters/${counterId}/queue`
+    );
+  }
+
+  // Gọi bệnh nhân tiếp theo
+  async callNextPatient(counterId: string): Promise<NextPatientResponse> {
+    return this.request<NextPatientResponse>(
+      `/api/counter-assignment/next-patient/${counterId}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }
+    );
+  }
+
+  // Bỏ qua bệnh nhân hiện tại
+  async skipCurrentPatient(counterId: string): Promise<SkipPatientResponse> {
+    return this.request<SkipPatientResponse>(
+      `/api/counter-assignment/skip-current/${counterId}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }
+    );
+  }
+
+  // Hoàn thành phục vụ
+  async completePatient(patientProfileId: string, roomId: string): Promise<{ message: string }> {
+    return this.request<{ message: string }>(
+      '/api/routing/status/completed',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          patientProfileId,
+          roomId,
+        }),
+      }
+    );
+  }
+}
+
+export const apiService = new ApiService();
+
+
+
