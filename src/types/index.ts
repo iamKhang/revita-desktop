@@ -11,18 +11,24 @@ export interface Patient {
   ticketId: string;
   patientName: string;
   patientPhone: string;
-  priorityLevel: 'NORMAL' | 'EMERGENCY' | 'VIP' | 'Rất cao' | 'Thấp';
+  patientGender?: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
+  patientAge?: number;
+  priorityLevel: 'NORMAL' | 'VIP' | 'Rất cao' | 'Thấp';
   queueNumber: string;
   startedAt?: string;
   createdAt?: string;
   isSkipped?: boolean;
+  isPregnant?: boolean;
+  isDisabled?: boolean;
+  isElderly?: boolean;
+  isVIP?: boolean;
 }
 
 export interface Ticket {
   ticketId: string;
   patientName: string;
   patientPhone: string;
-  priorityLevel: 'NORMAL' | 'EMERGENCY' | 'VIP';
+  priorityLevel: 'NORMAL' | 'VIP';
   queueNumber: string;
   counterId: string;
   status: 'READY' | 'SERVING' | 'MISSED' | 'CANCELLED' | 'COMPLETED';
@@ -69,7 +75,8 @@ export type AppStep = 'select-mode' | 'select-counter' | 'counter-dashboard' | '
 export interface TakeNumberRequest {
   patientName?: string;
   patientAge?: number;
-  patientGender?: 'MALE' | 'FEMALE' | 'OTHER';
+  patientGender?: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
+  patientPhone?: string;
   isPregnant?: boolean;
   isDisabled?: boolean;
   isElderly?: boolean;
@@ -99,8 +106,9 @@ export interface TakeNumberResponse {
   patientInfo: {
     name: string;
     age: number;
-    gender: 'MALE' | 'FEMALE' | 'OTHER';
+    gender: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
     hasAppointment: boolean;
+    appointmentDetails?: any;
   };
 }
 

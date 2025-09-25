@@ -320,6 +320,10 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                 <input className="w-full border border-gray-300 px-3 py-2" value={formData.patientName || ''} onChange={e => updateField('patientName', e.target.value)} placeholder="VD: Nguyễn Văn A" />
               </div>
               <div>
+                <label className="block text-gray-700 mb-1 text-sm">Số điện thoại</label>
+                <input className="w-full border border-gray-300 px-3 py-2" value={formData.patientPhone || ''} onChange={e => updateField('patientPhone', e.target.value)} placeholder="VD: 0123456789" />
+              </div>
+              <div>
                 <label className="block text-gray-700 mb-1 text-sm">Năm sinh</label>
                 <div className="flex items-center gap-3">
                   <input type="range" min={currentYear - 100} max={currentYear} value={birthYear ?? currentYear - 30} onChange={e => handleBirthYearChange(parseInt(e.target.value, 10))} className="flex-1" />
