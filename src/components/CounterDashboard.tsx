@@ -47,7 +47,9 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
       setError(null);
 
       // Connect WebSocket
+      console.log('Connecting to WebSocket...');
       await websocketService.connect();
+      console.log('WebSocket connected successfully');
       websocketService.enableDebug();
       setWsConnected(true);
 
@@ -55,6 +57,7 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
       setupWebSocketListeners();
 
       // Join counter
+      console.log('Joining counter:', counter.counterId);
       websocketService.joinCounter(counter.counterId);
 
       // Load initial data
@@ -69,6 +72,8 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
   };
 
   const setupWebSocketListeners = () => {
+    console.log('Setting up WebSocket listeners for counter:', counter.counterId);
+    
     // Cleanup existing listeners first
     websocketService.offNewTicket();
     websocketService.offTicketProcessed();
@@ -85,6 +90,173 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
       console.log('Joined counter:', data);
       addNotification(`Đã kết nối đến quầy ${counter.counterName}`);
     });
+
+    // Listen for the actual server events
+    const socket = (websocketService as any).socket;
+    if (socket) {
+      // Listen to new_ticket event
+      socket.on('new_ticket', (data: any) => {
+        console.log('Received new_ticket:', data);
+        if (data.type === 'NEW_TICKET' && data.data) {
+          const ticketData = data.data;
+          const newPatient: Patient = {
+            ticketId: ticketData.ticketId,
+            patientName: ticketData.patientName,
+            patientPhone: ticketData.patientPhone || '',
+            patientGender: ticketData.patientGender,
+            patientAge: ticketData.patientAge,
+            priorityLevel: ticketData.priorityLevel || 'Thấp',
+            queueNumber: ticketData.queueNumber,
+            createdAt: new Date().toISOString(),
+            isPregnant: ticketData.metadata?.isPregnant || false,
+            isDisabled: ticketData.metadata?.isDisabled || false,
+            isElderly: ticketData.metadata?.isElderly || false,
+            isVIP: ticketData.metadata?.isVIP || false
+          };
+          
+          // Add to appropriate queue based on priority
+          if (newPatient.priorityLevel === 'Thấp') {
+            setQueue(prev => [...prev, newPatient]);
+            addNotification(`Bệnh nhân: ${newPatient.patientName} đã được thêm vào hàng đợi!`);
+          } else {
+            setPriorityQueue(prev => [...prev, newPatient]);
+            addNotification(`🚨 Bệnh nhân ưu tiên: ${newPatient.patientName} đã được thêm vào danh sách ưu tiên!`);
+          }
+        }
+      });
+
+      // Listen to patient_preparing event
+      socket.on('patient_preparing', (data: any) => {
+        console.log('Received patient_preparing:', data);
+        if (data.type === 'PATIENT_PREPARING' && data.data?.patient) {
+          const ticketData = data.data.patient;
+          const id = ticketData?.ticketId;
+          if (!id) return;
+          setPreparingPatientId(id);
+          addNotification(`Chuẩn bị: ${ticketData.patientName || 'Unknown'} (${ticketData.queueNumber || ''})`);
+        }
+      });
+
+      // Listen to ticket_called event
+      socket.on('ticket_called', (data: any) => {
+        console.log('Received ticket_called:', data);
+        if (data.type === 'TICKET_CALLED' && data.data) {
+          const ticketData = data.data;
+          const calledPatient: Patient = {
+            ticketId: ticketData.ticketId,
+            patientName: ticketData.patientName,
+            patientPhone: ticketData.patientPhone || '',
+            patientGender: ticketData.patientGender,
+            patientAge: ticketData.patientAge,
+            priorityLevel: ticketData.priorityLevel || 'Thấp',
+            queueNumber: ticketData.queueNumber,
+            createdAt: new Date().toISOString(),
+            isPregnant: ticketData.metadata?.isPregnant || false,
+            isDisabled: ticketData.metadata?.isDisabled || false,
+            isElderly: ticketData.metadata?.isElderly || false,
+            isVIP: ticketData.metadata?.isVIP || false,
+          };
+
+          // Update current patient and remove from other queues
+          setCurrentPatient(calledPatient);
+          setQueue(prev => prev.filter(p => p.ticketId !== calledPatient.ticketId));
+          setPriorityQueue(prev => prev.filter(p => p.ticketId !== calledPatient.ticketId));
+          setSkippedQueue(prev => prev.filter(p => p.ticketId !== calledPatient.ticketId));
+          addNotification(`Đang phục vụ: ${calledPatient.patientName} (${calledPatient.queueNumber})`);
+        }
+      });
+
+      // Listen to patient_skipped_and_next_called event
+      socket.on('patient_skipped_and_next_called', (data: any) => {
+        console.log('Received patient_skipped_and_next_called:', data);
+        if (data.type === 'PATIENT_SKIPPED_AND_NEXT_CALLED' && data.data) {
+          const { skippedPatient, nextPatient } = data.data;
+          
+          // Handle skipped patient
+          if (skippedPatient?.ticketId) {
+            let movedPatient: Patient | undefined;
+            setQueue(prev => {
+              const found = prev.find(p => p.ticketId === skippedPatient.ticketId);
+              if (found) movedPatient = found;
+              return prev.filter(p => p.ticketId !== skippedPatient.ticketId);
+            });
+            setPriorityQueue(prev => {
+              const found = prev.find(p => p.ticketId === skippedPatient.ticketId);
+              if (found) movedPatient = found;
+              return prev.filter(p => p.ticketId !== skippedPatient.ticketId);
+            });
+            setCurrentPatient(prev => {
+              if (prev?.ticketId === skippedPatient.ticketId) {
+                movedPatient = prev;
+                return null;
+              }
+              return prev;
+            });
+
+            if (movedPatient) {
+              const skippedPatientData: Patient = { ...movedPatient, isSkipped: true };
+              setSkippedQueue(prev => [skippedPatientData, ...prev.filter(p => p.ticketId !== skippedPatient.ticketId)]);
+              addNotification(`Đã bỏ qua: ${movedPatient.patientName} (${movedPatient.queueNumber})`);
+            }
+          }
+
+          // Handle next patient
+          if (nextPatient?.ticketId) {
+            const nextPatientData: Patient = {
+              ticketId: nextPatient.ticketId,
+              patientName: nextPatient.patientName || 'Unknown',
+              patientPhone: nextPatient.patientPhone || '',
+              patientGender: nextPatient.patientGender,
+              patientAge: nextPatient.patientAge,
+              priorityLevel: nextPatient.priorityLevel || 'Thấp',
+              queueNumber: nextPatient.queueNumber || 'Unknown',
+              createdAt: new Date().toISOString(),
+              isPregnant: nextPatient.metadata?.isPregnant || false,
+              isDisabled: nextPatient.metadata?.isDisabled || false,
+              isElderly: nextPatient.metadata?.isElderly || false,
+              isVIP: nextPatient.metadata?.isVIP || false,
+            };
+            setCurrentPatient(nextPatientData);
+            setPreparingPatientId(null);
+            setQueue(prev => prev.filter(p => p.ticketId !== nextPatient.ticketId));
+            setPriorityQueue(prev => prev.filter(p => p.ticketId !== nextPatient.ticketId));
+            setSkippedQueue(prev => prev.filter(p => p.ticketId !== nextPatient.ticketId));
+            addNotification(`Đang phục vụ: ${nextPatientData.patientName} (${nextPatientData.queueNumber})`);
+          }
+        }
+      });
+
+      // Listen to ticket_completed event
+      socket.on('ticket_completed', (data: any) => {
+        console.log('Received ticket_completed:', data);
+        if (data.type === 'TICKET_COMPLETED' && data.data?.ticketId) {
+          const ticketId = data.data.ticketId;
+          setQueue(prev => prev.filter(p => p.ticketId !== ticketId));
+          setPriorityQueue(prev => prev.filter(p => p.ticketId !== ticketId));
+          setSkippedQueue(prev => prev.filter(p => p.ticketId !== ticketId));
+          setCurrentPatient(prev => (prev?.ticketId === ticketId ? null : prev));
+          if (preparingPatientId === ticketId) setPreparingPatientId(null);
+          addNotification('Đã hoàn thành phục vụ một bệnh nhân');
+        }
+      });
+
+      // Listen to joined_counter event
+      socket.on('joined_counter', (data: any) => {
+        console.log('Received joined_counter:', data);
+        if (data.type === 'JOINED_COUNTER' && data.data) {
+          addNotification(`Đã kết nối đến quầy ${data.data.counterCode || counter.counterName}`);
+        }
+      });
+
+      // Listen to ticket_status event
+      socket.on('ticket_status', (data: any) => {
+        console.log('Received ticket_status:', data);
+        if (data.type === 'COUNTER_STATUS' && data.data) {
+          // Handle counter status updates
+          console.log('Counter status update:', data.data);
+        }
+      });
+    }
 
     // Handle new ticket
     websocketService.onNewTicket((data: any) => {

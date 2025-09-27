@@ -21,7 +21,7 @@ export const rendererConfig: Configuration = {
     extensions: ['.js', '.ts', '.jsx', '.tsx', '.css'],
   },
   devServer: {
-    port: 9000,
+    port: parseInt(process.env.PORT || '9000', 10),
     host: 'localhost',
     allowedHosts: 'all',
   },

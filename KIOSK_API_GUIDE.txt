@@ -1,0 +1,228 @@
+========================================
+HƯỚNG DẪN API CHO KIOSK BỐC SỐ
+========================================
+
+BASE URL: http://localhost:3000/api
+
+========================================
+1. API BỐC SỐ CHO BỆNH NHÂN
+========================================
+
+ENDPOINT: POST /take-number/take
+
+HEADERS:
+Content-Type: application/json
+
+REQUEST BODY:
+{
+  "patientName": "Nguyễn Văn A",           // BẮT BUỘC: Tên bệnh nhân (nếu không có mã)
+  "patientAge": 65,                       // BẮT BUỘC: Tuổi bệnh nhân (nếu không có mã)
+  "patientGender": "MALE",                // Tùy chọn: MALE, FEMALE, OTHER, UNKNOWN
+  "patientPhone": "0123456789",           // Tùy chọn: Số điện thoại
+  "patientProfileCode": "PROF-12345",     // Tùy chọn: Mã hồ sơ bệnh nhân
+  "appointmentCode": "APT-67890",         // Tùy chọn: Mã lịch khám đã đặt trước
+  "isPregnant": false,                    // Tùy chọn: true/false (chỉ cho FEMALE)
+  "isDisabled": false,                    // Tùy chọn: true/false (người khuyết tật)
+  "isElderly": true,                      // Tùy chọn: true/false (người cao tuổi >70)
+  "isVIP": false,                         // Tùy chọn: true/false (khám VIP)
+  "notes": "Khám tim mạch"                // Tùy chọn: Ghi chú thêm
+}
+
+RESPONSE SUCCESS (200):
+{
+  "success": true,
+  "ticket": {
+    "ticketId": "TKT-1758770765065-1od4v5gyt",
+    "queueNumber": "CTR001-017",           // MÃ KHÁM (hiển thị trên màn hình)
+    "counterId": "2e7f1f80-c063-4bbd-9092-777a82926e25",
+    "counterCode": "CTR001",               // MÃ QUẦY
+    "counterName": "Quầy Tiếp Nhận 1",     // TÊN QUẦY
+    "patientName": "Nguyễn Văn A",         // TÊN BỆNH NHÂN
+    "patientAge": 65,                      // TUỔI
+    "priorityScore": 3,                    // ĐIỂM ƯU TIÊN
+    "priorityLevel": "Thấp",               // MỨC ĐỘ ƯU TIÊN
+    "estimatedWaitTime": 15,               // THỜI GIAN CHỜ ƯỚC TÍNH (phút)
+    "assignedAt": "2025-09-25T03:26:05.066Z"
+  },
+  "patientInfo": {
+    "name": "Nguyễn Văn A",
+    "age": 65,
+    "gender": "UNKNOWN",                   // Giới tính (có thể là UNKNOWN nếu không truyền đúng)
+    "hasAppointment": false,
+    "appointmentDetails": null
+  }
+}
+
+RESPONSE ERROR (400):
+{
+  "statusCode": 400,
+  "message": "Vui lòng cung cấp tuổi bệnh nhân để tính điểm ưu tiên.",
+  "error": "Bad Request"
+}
+
+========================================
+2. LOGIC TÍNH ĐIỂM ƯU TIÊN
+========================================
+
+Điểm ưu tiên được tính tự động dựa trên:
+- Tuổi: ≥65 tuổi = +3 điểm (người cao tuổi)
+- Tuổi: ≤6 tuổi = +3 điểm (trẻ em)
+- Phụ nữ cao tuổi (≥65 tuổi): +1 điểm (ưu tiên giới tính nữ cho người già)
+- Mang thai (≥20 tuần): +4 điểm
+- Khuyết tật: +4 điểm
+- Khám VIP: +8 điểm
+- Có lịch hẹn & đến đúng giờ (±15 phút): +5 điểm
+- Có lịch hẹn nhưng trễ giờ (>15 phút): +2 điểm
+- Tái khám trong vòng 14 ngày: +2 điểm
+- Quay lại sau dịch vụ khác: +6 điểm
+
+Mức độ ưu tiên:
+- 0-2 điểm: Thấp
+- 3-5 điểm: Trung bình  
+- 6-10 điểm: Cao
+- 11+ điểm: Rất cao
+
+========================================
+3. THÔNG TIN HIỂN THỊ TRÊN KIOSK
+========================================
+
+Sau khi bốc số thành công, hiển thị:
+
+┌─────────────────────────────────────┐
+│           PHIẾU KHÁM BỆNH           │
+├─────────────────────────────────────┤
+│  MÃ KHÁM: CTR001-017                │
+│  TÊN: Nguyễn Văn A                  │
+│  TUỔI: 65                           │
+│  GIỚI TÍNH: Nam                     │
+│  SĐT: 0123456789                    │
+│  MANG THAI: Không                   │
+│  NGƯỜI CAO TUỔI: Có                 │
+│  KHUYẾT TẬT: Không                  │
+│  KHÁM VIP: Không                    │
+│  QUẦY: CTR001 - Quầy Tiếp Nhận 1    │
+│  THỜI GIAN CHỜ: 15 phút             │
+│  MỨC ƯU TIÊN: Thấp                  │
+└─────────────────────────────────────┘
+
+========================================
+4. VÍ DỤ CURL COMMANDS
+========================================
+
+# Bốc số bệnh nhân thường
+curl -X POST http://localhost:3000/api/take-number/take \
+  -H "Content-Type: application/json" \
+  -d '{
+    "patientName": "Trần Thị B",
+    "patientAge": 45,
+    "patientGender": "FEMALE",
+    "patientPhone": "0987654321",
+    "isPregnant": false,
+    "isDisabled": false,
+    "isElderly": false,
+    "isVIP": false,
+    "notes": "Khám sức khỏe định kỳ"
+  }'
+
+# Bốc số với mã hồ sơ
+curl -X POST http://localhost:3000/api/take-number/take \
+  -H "Content-Type: application/json" \
+  -d '{
+    "patientProfileCode": "PROF-12345",
+    "isPregnant": false,
+    "isDisabled": true,
+    "isElderly": false,
+    "isVIP": false,
+    "notes": "Khám định kỳ"
+  }'
+
+# Bốc số với mã lịch khám
+curl -X POST http://localhost:3000/api/take-number/take \
+  -H "Content-Type: application/json" \
+  -d '{
+    "appointmentCode": "APT-67890",
+    "isPregnant": false,
+    "isDisabled": false,
+    "isElderly": true,
+    "isVIP": false,
+    "notes": "Khám theo lịch hẹn"
+  }'
+
+# Bốc số bệnh nhân cao tuổi VIP
+curl -X POST http://localhost:3000/api/take-number/take \
+  -H "Content-Type: application/json" \
+  -d '{
+    "patientName": "Lê Văn C",
+    "patientAge": 75,
+    "patientGender": "MALE",
+    "patientPhone": "0912345678",
+    "isPregnant": false,
+    "isDisabled": false,
+    "isElderly": true,
+    "isVIP": true,
+    "notes": "Khám VIP cho người cao tuổi"
+  }'
+
+# Bốc số phụ nữ mang thai
+curl -X POST http://localhost:3000/api/take-number/take \
+  -H "Content-Type: application/json" \
+  -d '{
+    "patientName": "Phạm Thị D",
+    "patientAge": 28,
+    "patientGender": "FEMALE",
+    "patientPhone": "0901234567",
+    "isPregnant": true,
+    "isDisabled": false,
+    "isElderly": false,
+    "isVIP": false,
+    "notes": "Khám thai"
+  }'
+
+========================================
+5. XỬ LÝ LỖI
+========================================
+
+Lỗi thường gặp:
+
+1. Thiếu tên bệnh nhân:
+   Status: 400
+   Message: "Không tìm thấy thông tin bệnh nhân. Vui lòng cung cấp tên bệnh nhân."
+
+2. Thiếu tuổi bệnh nhân:
+   Status: 400  
+   Message: "Vui lòng cung cấp tuổi bệnh nhân để tính điểm ưu tiên."
+
+3. Mã hồ sơ không tồn tại:
+   Status: 404
+   Message: "Không tìm thấy hồ sơ bệnh nhân"
+
+4. Mã lịch khám không tồn tại:
+   Status: 404
+   Message: "Không tìm thấy lịch khám"
+
+========================================
+6. LƯU Ý QUAN TRỌNG
+========================================
+
+1. Bệnh nhân cấp cứu KHÔNG bốc số, vào thẳng phòng cấp cứu
+2. Tuổi bệnh nhân BẮT BUỘC để tính điểm ưu tiên chính xác
+3. Điểm ưu tiên quyết định thứ tự gọi số
+4. Queue được sắp xếp: điểm cao → thời gian đến sớm
+5. Phụ nữ cao tuổi (≥65) được ưu tiên +1 điểm so với nam cùng tuổi
+6. Mỗi lần bốc số tạo ra ticketId và queueNumber duy nhất
+7. API trả về đầy đủ thông tin để hiển thị trên kiosk
+
+========================================
+7. TESTING
+========================================
+
+Để test API, sử dụng Postman hoặc curl:
+
+1. Test với dữ liệu hợp lệ
+2. Test với dữ liệu thiếu (tên, tuổi)
+3. Test với mã hồ sơ/lịch khám không tồn tại
+4. Test với các trường hợp đặc biệt (VIP, cao tuổi, mang thai)
+
+========================================
+END OF GUIDE
+========================================
