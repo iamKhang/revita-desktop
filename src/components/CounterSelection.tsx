@@ -22,8 +22,8 @@ const CounterSelection: React.FC<CounterSelectionProps> = ({ onSelectCounter, on
     try {
       setLoading(true);
       setError(null);
-      const response = await apiService.getCounters();
-      setCounters(response.counters);
+      const counterList = await apiService.getCounters();
+      setCounters(counterList ?? []);
     } catch (err) {
       console.error('Failed to load counters:', err);
       setError('Không thể tải danh sách quầy. Vui lòng kiểm tra kết nối server.');

@@ -24,6 +24,8 @@ export interface Patient {
   isVIP?: boolean;
 }
 
+export type TicketStatus = 'WAITING' | 'NEXT' | 'SERVING' | 'SKIPPED' | 'COMPLETED';
+
 export interface Ticket {
   ticketId: string;
   patientName: string;
@@ -31,10 +33,38 @@ export interface Ticket {
   priorityLevel: 'NORMAL' | 'VIP';
   queueNumber: string;
   counterId: string;
-  status: 'READY' | 'SERVING' | 'MISSED' | 'CANCELLED' | 'COMPLETED';
+  status: TicketStatus;
   callCount: number;
   createdAt: string;
   startedAt?: string;
+}
+
+export interface QueueTicketSnapshot {
+  ticketId: string;
+  patientName: string;
+  patientAge?: number;
+  status: TicketStatus;
+  callCount: number;
+  queuePriority: number;
+  queueNumber: string;
+  assignedAt?: string;
+  isOnTime: boolean;
+  isPregnant: boolean;
+  isDisabled: boolean;
+  isEmergency: boolean;
+  isVIP: boolean;
+  isElderly: boolean;
+  patientProfileCode?: string;
+  appointmentCode?: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface QueueSnapshot {
+  counterId: string;
+  current: QueueTicketSnapshot | null;
+  next: QueueTicketSnapshot | null;
+  queue: QueueTicketSnapshot[];
+  ordered: QueueTicketSnapshot[];
 }
 
 export interface ApiResponse<T> {
@@ -44,9 +74,7 @@ export interface ApiResponse<T> {
   error?: string;
 }
 
-export interface CountersResponse {
-  counters: Counter[];
-}
+export type CountersResponse = { counters: Counter[] } | Counter[];
 
 export interface CurrentPatientResponse {
   success: boolean;
@@ -54,7 +82,7 @@ export interface CurrentPatientResponse {
   hasPatient: boolean;
 }
 
-export interface QueueResponse extends Array<Ticket> {}
+export type QueueResponse = Ticket[];
 
 export interface NextPatientResponse {
   patient: Patient;
@@ -108,7 +136,7 @@ export interface TakeNumberResponse {
     age: number;
     gender: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
     hasAppointment: boolean;
-    appointmentDetails?: any;
+    appointmentDetails?: unknown;
   };
 }
 

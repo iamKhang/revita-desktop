@@ -1,14 +1,15 @@
 // API service for Desktop Counter App
 
-import { 
-  Counter, 
-  CountersResponse, 
-  CurrentPatientResponse, 
-  QueueResponse, 
-  NextPatientResponse, 
+import {
+  Counter,
+  CountersResponse,
+  CurrentPatientResponse,
+  QueueResponse,
+  NextPatientResponse,
   SkipPatientResponse,
   TakeNumberRequest,
   TakeNumberResponse,
+  QueueSnapshot,
 } from '../types';
 
 const API_BASE_URL = 'http://localhost:3000';
@@ -36,8 +37,21 @@ class ApiService {
   }
 
   // Lấy danh sách counters
-  async getCounters(): Promise<CountersResponse> {
-    return this.request<CountersResponse>('/api/counter-assignment/counters');
+  async getCounters(): Promise<Counter[]> {
+    const response = await this.request<CountersResponse>(
+      '/api/counter-assignment/counters'
+    );
+
+    if (Array.isArray(response)) {
+      return response;
+    }
+
+    if (response?.counters && Array.isArray(response.counters)) {
+      return response.counters;
+    }
+
+    console.warn('Unexpected counters response format', response);
+    return [];
   }
 
   // Lấy bệnh nhân hiện tại
@@ -51,6 +65,12 @@ class ApiService {
   async getQueue(counterId: string): Promise<QueueResponse> {
     return this.request<QueueResponse>(
       `/api/counter-assignment/counters/${counterId}/queue`
+    );
+  }
+
+  async getQueueSnapshot(counterId: string): Promise<QueueSnapshot> {
+    return this.request<QueueSnapshot>(
+      `/api/counter-assignment/queue/${counterId}`
     );
   }
 
@@ -103,6 +123,3 @@ class ApiService {
 }
 
 export const apiService = new ApiService();
-
-
-

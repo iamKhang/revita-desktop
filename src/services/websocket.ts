@@ -1,18 +1,23 @@
 // WebSocket service for Desktop Counter App
 
-import io from 'socket.io-client';
-import { Counter, Patient, Ticket } from '../types';
+import { io, Socket } from 'socket.io-client';
 
-type Socket = ReturnType<typeof io>;
+type SocketInstance = Socket;
 
 class WebSocketService {
-  private socket: Socket | null = null;
+  private socket: SocketInstance | null = null;
   private counterId: string | null = null;
-  private debugEnabled: boolean = false;
-  private debugAttached: boolean = false;
+  private debugEnabled = false;
+  private debugAttached = false;
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
+      if (this.socket && this.socket.connected) {
+        if (this.debugEnabled) this.attachDebugListeners();
+        resolve();
+        return;
+      }
+
       try {
         this.socket = io('http://localhost:3000/counters', {
           transports: ['websocket'],
@@ -22,15 +27,18 @@ class WebSocketService {
         this.socket.on('connect', () => {
           console.log('WebSocket connected:', this.socket?.id);
           if (this.debugEnabled) this.attachDebugListeners();
+          if (this.counterId) {
+            this.socket?.emit('join_counter', { counterId: this.counterId });
+          }
           resolve();
         });
 
-        this.socket.on('connect_error', (error: any) => {
+        this.socket.on('connect_error', (error: unknown) => {
           console.error('WebSocket connection error:', error);
           reject(error);
         });
 
-        this.socket.on('disconnect', (reason: any) => {
+        this.socket.on('disconnect', (reason: unknown) => {
           console.log('WebSocket disconnected:', reason);
         });
 
@@ -39,7 +47,9 @@ class WebSocketService {
           setTimeout(() => {
             if (!this.socket?.connected) {
               console.log('Attempting to reconnect...');
-              this.connect();
+              this.connect().catch((error) => {
+                console.error('Reconnect failed:', error);
+              });
             }
           }, 3000);
         });
@@ -59,7 +69,7 @@ class WebSocketService {
     if (!this.debugEnabled || !this.socket || this.debugAttached === true) return;
     this.debugAttached = true;
 
-    const log = (name: string) => (payload?: any) => {
+    const log = (name: string) => (payload?: unknown) => {
       try {
         console.log('[WS EVENT]', name, payload ?? '');
       } catch {
@@ -132,61 +142,85 @@ class WebSocketService {
     }
   }
 
-  onNewTicket(callback: (data: any) => void): void {
+  onNewTicket(callback: (data: unknown) => void): void {
     if (this.socket) {
       this.socket.on('new_ticket', callback);
     }
   }
 
-  onPatientCalled(callback: (data: any) => void): void {
+  onPatientCalled(callback: (data: unknown) => void): void {
     if (this.socket) {
       this.socket.on('patient_called', callback);
     }
   }
 
-  onNextPatientCalled(callback: (data: any) => void): void {
+  onNextPatientCalled(callback: (data: unknown) => void): void {
     if (this.socket) {
       this.socket.on('next_patient_called', callback);
     }
   }
 
-  onPatientSkipped(callback: (data: any) => void): void {
+  onPatientSkipped(callback: (data: unknown) => void): void {
     if (this.socket) {
       this.socket.on('patient_skipped', callback);
     }
   }
 
-  onPatientPreparing(callback: (data: any) => void): void {
+  onPatientPreparing(callback: (data: unknown) => void): void {
     if (this.socket) {
       this.socket.on('patient_preparing', callback);
     }
   }
 
-  onPatientServed(callback: (data: any) => void): void {
+  onPatientServed(callback: (data: unknown) => void): void {
     if (this.socket) {
       this.socket.on('patient_served', callback);
     }
   }
 
-  onTicketCompleted(callback: (data: any) => void): void {
+  onTicketCompleted(callback: (data: unknown) => void): void {
     if (this.socket) {
       this.socket.on('ticket_completed', callback);
     }
   }
 
-  onTicketProcessed(callback: (data: any) => void): void {
+  onTicketProcessed(callback: (data: unknown) => void): void {
     if (this.socket) {
       this.socket.on('ticket_processed', callback);
     }
   }
 
-  onTicketStatus(callback: (data: any) => void): void {
+  onTicketStatus(callback: (data: unknown) => void): void {
     if (this.socket) {
       this.socket.on('ticket_status', callback);
     }
   }
 
-  onError(callback: (error: any) => void): void {
+  onQueueUpdate(callback: (data: unknown) => void): void {
+    if (this.socket) {
+      this.socket.on('queue_update', callback);
+    }
+  }
+
+  onQueuePositionChanges(callback: (data: unknown) => void): void {
+    if (this.socket) {
+      this.socket.on('queue_position_changes', callback);
+    }
+  }
+
+  onConnect(callback: () => void): void {
+    if (this.socket) {
+      this.socket.on('connect', callback);
+    }
+  }
+
+  onDisconnect(callback: (reason: unknown) => void): void {
+    if (this.socket) {
+      this.socket.on('disconnect', callback);
+    }
+  }
+
+  onError(callback: (error: unknown) => void): void {
     if (this.socket) {
       this.socket.on('error', callback);
     }
@@ -262,6 +296,30 @@ class WebSocketService {
   offTicketStatus(): void {
     if (this.socket) {
       this.socket.off('ticket_status');
+    }
+  }
+
+  offQueueUpdate(): void {
+    if (this.socket) {
+      this.socket.off('queue_update');
+    }
+  }
+
+  offQueuePositionChanges(): void {
+    if (this.socket) {
+      this.socket.off('queue_position_changes');
+    }
+  }
+
+  offConnect(callback: () => void): void {
+    if (this.socket) {
+      this.socket.off('connect', callback);
+    }
+  }
+
+  offDisconnect(callback: (reason: unknown) => void): void {
+    if (this.socket) {
+      this.socket.off('disconnect', callback);
     }
   }
 
