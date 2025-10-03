@@ -117,8 +117,23 @@ const hasAppointmentReference = (ticket: QueueTicketSnapshot): boolean => {
   return false;
 };
 
+const isChildFlag = (ticket: QueueTicketSnapshot): boolean => {
+  if ((ticket as any).isChild === true) {
+    return true;
+  }
+  const md = toRecord(ticket.metadata) ?? {};
+  if (md['isChild'] === true || md['is_child'] === true || md['child'] === true) {
+    return true;
+  }
+  return false;
+};
+
 const isPriorityTicket = (ticket: QueueTicketSnapshot): boolean => {
   if (ticket.isPregnant || ticket.isDisabled) {
+    return true;
+  }
+
+  if (isChildFlag(ticket)) {
     return true;
   }
 
@@ -170,6 +185,10 @@ const buildBadges = (ticket: QueueTicketSnapshot): Badge[] => {
 
   if (ticket.isEmergency) {
     badges.push({ label: 'Cấp cứu', className: 'bg-red-100 text-red-700' });
+  }
+
+  if (isChildFlag(ticket)) {
+    badges.push({ label: 'Trẻ em', className: 'bg-indigo-100 text-indigo-700' });
   }
 
   if (ticket.callCount > 0) {
@@ -333,6 +352,55 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
       }
     };
 
+    const handleNewTicket = (payload: unknown) => {
+      try {
+        const obj = (payload || {}) as any;
+        const ticket = obj?.data ?? obj; // some servers wrap under data
+        if (ticket && (ticket.ticketId || ticket.queueNumber)) {
+          console.log('[WS] new_ticket received:', ticket);
+        } else {
+          console.log('[WS] new_ticket payload:', obj);
+        }
+      } catch {
+        console.log('[WS] new_ticket payload (raw)');
+      }
+      handleRealtimeUpdate();
+    };
+
+    const handleQueuePositionChanges = (payload: unknown) => {
+      try {
+        const obj = (payload || {}) as any;
+        const changes = obj?.changes ?? obj;
+        const summary = {
+          type: obj?.type,
+          currentServing: changes?.currentServing,
+          currentNext: changes?.currentNext,
+          newCount: Array.isArray(changes?.newPatients) ? changes.newPatients.length : undefined,
+          movedCount: Array.isArray(changes?.movedPatients) ? changes.movedPatients.length : undefined,
+          removedCount: Array.isArray(changes?.removedPatients) ? changes.removedPatients.length : undefined,
+        };
+        console.log('[WS] queue_position_changes:', summary);
+      } catch {
+        console.log('[WS] queue_position_changes payload (raw)');
+      }
+      handleRealtimeUpdate();
+    };
+
+    const handleQueueUpdate = (payload: unknown) => {
+      try {
+        const obj = (payload || {}) as any;
+        const counts = {
+          hasCurrent: !!obj?.current,
+          queueLength: Array.isArray(obj?.queue) ? obj.queue.length : undefined,
+          orderedLength: Array.isArray(obj?.ordered) ? obj.ordered.length : undefined,
+        };
+        console.log('[WS] queue_update:', counts);
+      } catch {
+        console.log('[WS] queue_update payload (raw)');
+      }
+      handleRealtimeUpdate();
+    };
+
     const handleConnect = () => {
       if (!isSubscribed) {
         return;
@@ -341,9 +409,9 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
       websocketService.offQueuePositionChanges();
       websocketService.offNewTicket();
       websocketService.joinCounter(counter.counterId);
-      websocketService.onQueueUpdate(handleRealtimeUpdate);
-      websocketService.onQueuePositionChanges(handleRealtimeUpdate);
-      websocketService.onNewTicket(handleRealtimeUpdate);
+      websocketService.onQueueUpdate(handleQueueUpdate);
+      websocketService.onQueuePositionChanges(handleQueuePositionChanges);
+      websocketService.onNewTicket(handleNewTicket);
       setWsConnected(true);
     };
 

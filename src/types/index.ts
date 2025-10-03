@@ -54,6 +54,7 @@ export interface QueueTicketSnapshot {
   isEmergency: boolean;
   isVIP: boolean;
   isElderly: boolean;
+  isChild?: boolean;
   patientProfileCode?: string;
   appointmentCode?: string;
   metadata?: Record<string, unknown> | null;

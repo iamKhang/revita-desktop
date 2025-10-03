@@ -76,13 +76,22 @@ class ApiService {
 
   // Gọi bệnh nhân tiếp theo
   async callNextPatient(counterId: string): Promise<NextPatientResponse> {
-    return this.request<NextPatientResponse>(
+    const res = await this.request<NextPatientResponse>(
       `/api/counter-assignment/next-patient/${counterId}`,
       {
         method: 'POST',
         body: JSON.stringify({}),
       }
     );
+    try {
+      if (res && (res as any).patient) {
+        // The API returns the promoted ticket under `patient`
+        console.log('[api] next-patient received ticket:', (res as any).patient);
+      } else {
+        console.log('[api] next-patient response:', res);
+      }
+    } catch {}
+    return res;
   }
 
   // Bỏ qua bệnh nhân hiện tại
@@ -112,13 +121,21 @@ class ApiService {
 
   // Kiosk: Bốc số cho bệnh nhân
   async takeNumber(payload: TakeNumberRequest): Promise<TakeNumberResponse> {
-    return this.request<TakeNumberResponse>(
+    const res = await this.request<TakeNumberResponse>(
       '/api/take-number/take',
       {
         method: 'POST',
         body: JSON.stringify(payload),
       }
     );
+    try {
+      if (res && (res as any).ticket) {
+        console.log('[api] take-number received ticket:', (res as any).ticket);
+      } else {
+        console.log('[api] take-number response:', res);
+      }
+    } catch {}
+    return res;
   }
 }
 
