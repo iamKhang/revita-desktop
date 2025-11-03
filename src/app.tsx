@@ -10,6 +10,7 @@ import CounterSelection from './components/CounterSelection';
 import CounterDashboard from './components/CounterDashboard';
 import ClinicDashboard from './components/ClinicDashboard';
 import KioskScreen from './components/KioskScreen';
+import StartServices from './components/StartServices';
 
 const App: React.FC = () => {
   const [appMode, setAppMode] = React.useState<AppMode | null>(null);
@@ -24,6 +25,8 @@ const App: React.FC = () => {
       setAppStep('counter-dashboard'); // For now, show clinic dashboard directly
     } else if (mode === 'kiosk') {
       setAppStep('kiosk');
+    } else if (mode === 'start-services') {
+      setAppStep('start-services');
     }
   };
 
@@ -45,6 +48,9 @@ const App: React.FC = () => {
       setAppStep('select-mode');
       setAppMode(null);
     } else if (appStep === 'kiosk') {
+      setAppStep('select-mode');
+      setAppMode(null);
+    } else if (appStep === 'start-services') {
       setAppStep('select-mode');
       setAppMode(null);
     }
@@ -78,6 +84,11 @@ const App: React.FC = () => {
       case 'kiosk':
         if (appMode === 'kiosk') {
           return <KioskScreen onBack={handleBack} />;
+        }
+        break;
+      case 'start-services':
+        if (appMode === 'start-services') {
+          return <StartServices onBack={handleBack} />;
         }
         break;
       

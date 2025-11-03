@@ -98,8 +98,8 @@ export interface SkipPatientResponse {
 }
 
 // Kiosk types
-export type AppMode = 'counter' | 'clinic' | 'kiosk';
-export type AppStep = 'select-mode' | 'select-counter' | 'counter-dashboard' | 'kiosk';
+export type AppMode = 'counter' | 'clinic' | 'kiosk' | 'start-services';
+export type AppStep = 'select-mode' | 'select-counter' | 'counter-dashboard' | 'kiosk' | 'start-services';
 
 export interface TakeNumberRequest {
   patientName?: string;
@@ -139,6 +139,46 @@ export interface TakeNumberResponse {
     hasAppointment: boolean;
     appointmentDetails?: unknown;
   };
+}
+
+// Prescription services
+export interface PendingServiceItem {
+  serviceId: string;
+  serviceName: string;
+}
+
+export interface PendingServicesResponse {
+  prescriptionId: string;
+  prescriptionCode: string;
+  services: PendingServiceItem[];
+  status: 'PENDING';
+  totalCount: number;
+}
+
+export interface StartServiceRequestItem {
+  prescriptionId: string; // using prescriptionCode as identifier if ID not available on client
+  serviceId: string;
+}
+
+export interface StartServicesResponseItemSuccess {
+  prescriptionId: string;
+  serviceId: string;
+  status: 'WAITING';
+  startedAt: string;
+}
+
+export interface StartServicesResponseItemFailed {
+  prescriptionId: string;
+  serviceId: string;
+  reason: string;
+}
+
+export interface StartServicesResponse {
+  success: boolean;
+  startedServices: StartServicesResponseItemSuccess[];
+  failedServices: StartServicesResponseItemFailed[];
+  totalStarted: number;
+  totalFailed: number;
 }
 
 // Global window interface for kiosk bridge

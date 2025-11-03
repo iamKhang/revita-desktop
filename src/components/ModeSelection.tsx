@@ -83,6 +83,26 @@ const ModeSelection: React.FC<ModeSelectionProps> = ({ onSelectMode }) => {
               </ul>
             </div>
           </div>
+
+          {/* Xác nhận bắt đầu dịch vụ */}
+          <div 
+            className="cursor-pointer border-2 border-gray-200 p-8 hover:border-gray-400 transition-colors"
+            onClick={() => onSelectMode('start-services')}
+          >
+            <div className="text-center">
+              <h2 className="text-3xl font-semibold text-gray-900 mb-4">
+                Xác nhận bắt đầu dịch vụ
+              </h2>
+              <p className="text-lg text-gray-600 mb-6">
+                Quét mã phiếu chỉ định và khởi động dịch vụ
+              </p>
+              <ul className="text-base text-gray-600 text-left space-y-2">
+                <li>• Quét mã PR-/APT- của phiếu chỉ định</li>
+                <li>• Xem số dịch vụ đang chờ</li>
+                <li>• Nhấn xác nhận để bắt đầu</li>
+              </ul>
+            </div>
+          </div>
         </div>
       </div>
     </div>

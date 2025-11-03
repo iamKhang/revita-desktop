@@ -10,6 +10,9 @@ import {
   TakeNumberRequest,
   TakeNumberResponse,
   QueueSnapshot,
+  PendingServicesResponse,
+  StartServiceRequestItem,
+  StartServicesResponse,
 } from '../types';
 
 const API_BASE_URL = 'http://localhost:3000';
@@ -136,6 +139,27 @@ class ApiService {
       }
     } catch {}
     return res;
+  }
+
+  // Prescription: Get pending services by prescription code
+  async getPendingServicesByCode(prescriptionCode: string): Promise<PendingServicesResponse> {
+    return this.request<PendingServicesResponse>(
+      `/api/prescriptions/pending-services/${encodeURIComponent(prescriptionCode)}`,
+      {
+        method: 'GET',
+      }
+    );
+  }
+
+  // Prescription: Start services
+  async startServices(items: StartServiceRequestItem[]): Promise<StartServicesResponse> {
+    return this.request<StartServicesResponse>(
+      '/api/prescriptions/start-services',
+      {
+        method: 'POST',
+        body: JSON.stringify({ services: items }),
+      }
+    );
   }
 }
 
