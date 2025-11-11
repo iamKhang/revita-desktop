@@ -211,72 +211,95 @@ const QueueTableSection: React.FC<QueueTableSectionProps> = ({
   showOrder = true,
 }) => {
   return (
-    <div className="border border-gray-200 bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-        <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
-        <span className="text-sm text-gray-500">{tickets.length} bệnh nhân</span>
+    <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-gray-50 to-white border-b border-gray-200">
+        <h2 className="text-lg font-bold text-gray-900">{title}</h2>
+        <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-gray-100 text-gray-700">
+          {tickets.length} {tickets.length === 1 ? 'bệnh nhân' : 'bệnh nhân'}
+        </span>
       </div>
       <div className="overflow-x-auto">
         {tickets.length === 0 ? (
-          <div className="px-4 py-6 text-sm text-gray-500">{emptyMessage}</div>
+          <div className="px-5 py-8 text-center">
+            <div className="text-gray-400 mb-2">
+              <svg className="mx-auto h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </div>
+            <p className="text-sm text-gray-500">{emptyMessage}</p>
+          </div>
         ) : (
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
                 {showOrder && (
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-gray-600">
                     #
                   </th>
                 )}
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-gray-600">
                   Mã số
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-gray-600">
                   Họ tên
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-gray-600">
                   Tuổi
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-gray-600">
                   Trạng thái
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-gray-600">
                   Ghi chú
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 bg-white">
+            <tbody className="bg-white divide-y divide-gray-100">
               {tickets.map((ticket) => {
                 const order = orderMap.get(ticket.ticketId);
                 const badges = buildBadges(ticket);
                 return (
-                  <tr key={ticket.ticketId} className={rowHighlightClass(ticket.status)}>
+                  <tr 
+                    key={ticket.ticketId} 
+                    className={`transition-colors hover:bg-gray-50 ${rowHighlightClass(ticket.status)}`}
+                  >
                     {showOrder && (
-                      <td className="px-4 py-3 text-sm text-gray-700">
-                        {order !== undefined ? order : '--'}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="inline-flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold bg-gray-100 text-gray-700">
+                          {order !== undefined ? order : '--'}
+                        </span>
                       </td>
                     )}
-                    <td className="px-4 py-3 text-sm font-semibold text-gray-900">
-                      {ticket.queueNumber}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">
-                      {ticket.patientName}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">
-                      {typeof ticket.patientAge === 'number' ? ticket.patientAge : '--'}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">
-                      {statusLabels[ticket.status] || ticket.status}
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="text-sm font-bold text-gray-900 font-mono">{ticket.queueNumber}</span>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-2">
+                      <span className="text-sm font-medium text-gray-900">{ticket.patientName}</span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="text-sm text-gray-700">
+                        {typeof ticket.patientAge === 'number' ? `${ticket.patientAge} tuổi` : '--'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
+                        ticket.status === 'SERVING' ? 'bg-green-100 text-green-800' :
+                        ticket.status === 'NEXT' ? 'bg-blue-100 text-blue-800' :
+                        ticket.status === 'SKIPPED' ? 'bg-amber-100 text-amber-800' :
+                        'bg-gray-100 text-gray-800'
+                      }`}>
+                        {statusLabels[ticket.status] || ticket.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1.5">
                         {badges.length === 0 ? (
-                          <span className="text-sm text-gray-400">--</span>
+                          <span className="text-xs text-gray-400">--</span>
                         ) : (
                           badges.map((badge, badgeIndex) => (
                             <span
                               key={`${ticket.ticketId}-${badge.label}-${badgeIndex}`}
-                              className={`inline-flex items-center px-2.5 py-1 text-xs font-medium rounded ${badge.className}`}
+                              className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-md ${badge.className}`}
                             >
                               {badge.label}
                             </span>
@@ -519,10 +542,10 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="text-center">
-          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-gray-900" />
-          <h2 className="text-xl font-semibold text-gray-900 mb-2">Đang tải dữ liệu hàng đợi...</h2>
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
+        <div className="text-center bg-white rounded-lg shadow-lg p-8">
+          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-gray-900" />
+          <h2 className="text-xl font-bold text-gray-900 mb-2">Đang tải dữ liệu hàng đợi...</h2>
           <p className="text-gray-600">Vui lòng chờ trong giây lát</p>
         </div>
       </div>
@@ -531,20 +554,25 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
 
   if (error) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="max-w-md w-full text-center space-y-6">
-          <h2 className="text-2xl font-semibold text-gray-900">Không thể tải dữ liệu</h2>
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-lg shadow-xl p-8 text-center space-y-6">
+          <div className="mx-auto w-16 h-16 bg-red-100 rounded-full flex items-center justify-center">
+            <svg className="w-8 h-8 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <h2 className="text-2xl font-bold text-gray-900">Không thể tải dữ liệu</h2>
           <p className="text-gray-600">{error}</p>
           <div className="flex flex-col gap-3">
             <button
               onClick={() => fetchQueueSnapshot({ silent: false })}
-              className="w-full bg-gray-900 text-white px-6 py-3 font-semibold hover:bg-gray-800 transition-colors"
+              className="w-full bg-gray-900 text-white px-6 py-3 font-bold rounded-lg hover:bg-gray-800 transition-all shadow-lg"
             >
               Thử lại
             </button>
             <button
               onClick={onBack}
-              className="w-full border border-gray-300 px-6 py-3 text-gray-700 hover:bg-gray-50 transition-colors"
+              className="w-full border-2 border-gray-300 px-6 py-3 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 transition-all"
             >
               ← Quay lại
             </button>
@@ -555,77 +583,97 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
   }
 
   return (
-    <div className="min-h-screen bg-white p-8 space-y-8">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <button
-            onClick={onBack}
-            className="mb-4 inline-flex items-center text-sm font-medium text-gray-600 hover:text-gray-900"
-          >
-            ← Quay lại danh sách quầy
-          </button>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">{counter.counterName}</h1>
-          <p className="text-lg text-gray-600">{counter.counterCode} · {counter.location}</p>
-        </div>
-        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2 text-sm text-gray-600">
-            <span
-              className={`inline-flex h-2 w-2 rounded-full ${wsConnected ? 'bg-green-500' : 'bg-red-500'}`}
-            />
-            <span>{wsConnected ? 'Realtime đang hoạt động' : 'Realtime tạm ngắt'}</span>
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <button
+                onClick={onBack}
+                className="mb-3 inline-flex items-center text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
+              >
+                <svg className="w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                </svg>
+                Quay lại danh sách quầy
+              </button>
+              <h1 className="text-3xl font-bold text-gray-900 mb-2">{counter.counterName}</h1>
+              <div className="flex items-center gap-2 text-base text-gray-600">
+                <span className="font-semibold">{counter.counterCode}</span>
+                <span>·</span>
+                <span>{counter.location}</span>
+              </div>
+            </div>
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+              <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold ${
+                wsConnected 
+                  ? 'bg-green-100 text-green-800' 
+                  : 'bg-red-100 text-red-800'
+              }`}>
+                <span className={`inline-flex h-2 w-2 rounded-full ${wsConnected ? 'bg-green-500' : 'bg-red-500'}`} />
+                <span>{wsConnected ? 'Realtime đang hoạt động' : 'Realtime tạm ngắt'}</span>
+              </div>
+              {formatUpdatedAt && (
+                <div className="text-sm text-gray-600 bg-gray-100 px-3 py-1.5 rounded-lg">
+                  Cập nhật: <span className="font-medium">{formatUpdatedAt}</span>
+                </div>
+              )}
+              <button
+                onClick={handleManualRefresh}
+                disabled={isRefreshing}
+                className={`inline-flex items-center gap-2 border-2 border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 rounded-lg transition-all ${
+                  isRefreshing 
+                    ? 'cursor-not-allowed opacity-70' 
+                    : 'hover:bg-gray-50 hover:border-gray-400 shadow-sm'
+                }`}
+              >
+                {isRefreshing ? (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
+                ) : (
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                )}
+                Làm mới
+              </button>
+            </div>
           </div>
-          {formatUpdatedAt && (
-            <div className="text-sm text-gray-500">Cập nhật: {formatUpdatedAt}</div>
-          )}
-          <button
-            onClick={handleManualRefresh}
-            disabled={isRefreshing}
-            className={`inline-flex items-center gap-2 border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition-colors ${
-              isRefreshing ? 'cursor-not-allowed opacity-70' : 'hover:bg-gray-50'
-            }`}
-          >
-            {isRefreshing ? (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-transparent" />
-            ) : (
-              <span className="text-base">⟳</span>
-            )}
-            Làm mới
-          </button>
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
-          <QueueTableSection
-            title="Đang phục vụ"
-            tickets={currentList}
-            orderMap={orderMap}
-            emptyMessage="Chưa có bệnh nhân nào đang phục vụ"
-            showOrder={false}
-          />
-
-          <QueueTableSection
-            title="Danh sách chờ"
-            tickets={categorized.waiting}
-            orderMap={orderMap}
-            emptyMessage="Không có bệnh nhân trong danh sách chờ"
-          />
         </div>
 
-        <div className="space-y-6">
-          <QueueTableSection
-            title="Ưu tiên"
-            tickets={categorized.priority}
-            orderMap={orderMap}
-            emptyMessage="Không có bệnh nhân ưu tiên"
-          />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-6">
+            <QueueTableSection
+              title="Đang phục vụ"
+              tickets={currentList}
+              orderMap={orderMap}
+              emptyMessage="Chưa có bệnh nhân nào đang phục vụ"
+              showOrder={false}
+            />
 
-          <QueueTableSection
-            title="Hẹn trước"
-            tickets={categorized.scheduled}
-            orderMap={orderMap}
-            emptyMessage="Không có bệnh nhân hẹn trước đúng giờ"
-          />
+            <QueueTableSection
+              title="Danh sách chờ"
+              tickets={categorized.waiting}
+              orderMap={orderMap}
+              emptyMessage="Không có bệnh nhân trong danh sách chờ"
+            />
+          </div>
+
+          <div className="space-y-6">
+            <QueueTableSection
+              title="Ưu tiên"
+              tickets={categorized.priority}
+              orderMap={orderMap}
+              emptyMessage="Không có bệnh nhân ưu tiên"
+            />
+
+            <QueueTableSection
+              title="Hẹn trước"
+              tickets={categorized.scheduled}
+              orderMap={orderMap}
+              emptyMessage="Không có bệnh nhân hẹn trước đúng giờ"
+            />
+          </div>
         </div>
       </div>
     </div>
