@@ -188,4 +188,11 @@ declare global {
       printOrSaveTicket: (html: string) => Promise<void>;
     };
   }
+
+  namespace NodeJS {
+    interface ProcessEnv {
+      API_BASE_URL?: string;
+      WEBSOCKET_URL?: string;
+    }
+  }
 }

@@ -1,8 +1,8 @@
 // WebSocket service for Desktop Counter App
 
-import { io, Socket } from 'socket.io-client';
+import io from 'socket.io-client';
 
-type SocketInstance = Socket;
+type SocketInstance = ReturnType<typeof io>;
 
 class WebSocketService {
   private socket: SocketInstance | null = null;
@@ -19,7 +19,9 @@ class WebSocketService {
       }
 
       try {
-        this.socket = io('http://localhost:3000/counters', {
+        // Socket.io supports both http:// and ws://, but ws:// is more explicit for WebSocket
+        const wsUrl = process.env.WEBSOCKET_URL || 'ws://localhost:3000/counters';
+        this.socket = io(wsUrl, {
           transports: ['websocket'],
           timeout: 5000,
         });

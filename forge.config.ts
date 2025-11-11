@@ -7,9 +7,46 @@ import { AutoUnpackNativesPlugin } from '@electron-forge/plugin-auto-unpack-nati
 import { WebpackPlugin } from '@electron-forge/plugin-webpack';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
+import { config as dotenvConfig } from 'dotenv';
+import { resolve } from 'path';
 
 import { mainConfig } from './webpack.main.config';
 import { rendererConfig } from './webpack.renderer.config';
+
+// Load .env file
+dotenvConfig({ path: resolve(__dirname, '.env') });
+
+// Extract API URL from env for CSP
+const apiUrl = process.env.API_BASE_URL || 'http://localhost:3000';
+const wsUrl = process.env.WEBSOCKET_URL || 'ws://localhost:3000/counters';
+
+// Parse domain from URLs for CSP
+const getDomainFromUrl = (url: string): string => {
+  try {
+    const urlObj = new URL(url);
+    return `${urlObj.protocol}//${urlObj.host}`;
+  } catch {
+    return url;
+  }
+};
+
+const apiDomain = getDomainFromUrl(apiUrl);
+// Extract WebSocket domain (protocol + host only)
+const getWsDomain = (url: string): string => {
+  try {
+    if (url.startsWith('wss://')) {
+      const host = url.replace('wss://', '').split('/')[0];
+      return `wss://${host}`;
+    } else if (url.startsWith('ws://')) {
+      const host = url.replace('ws://', '').split('/')[0];
+      return `ws://${host}`;
+    }
+    return url;
+  } catch {
+    return url;
+  }
+};
+const wsDomain = getWsDomain(wsUrl);
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -43,7 +80,7 @@ const config: ForgeConfig = {
         "style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' data:; " +
         "font-src 'self' data:; " +
-        "connect-src 'self' http://localhost:3000 ws://localhost:3000",
+        `connect-src 'self' ${apiDomain} ${wsDomain} http://localhost:3000 ws://localhost:3000 https://api.revita.io.vn wss://api.revita.io.vn`,
     }),
     // Fuses are used to enable/disable various Electron functionality
     // at package time, before code signing the application

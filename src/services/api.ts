@@ -15,7 +15,7 @@ import {
   StartServicesResponse,
 } from '../types';
 
-const API_BASE_URL = 'http://localhost:3000';
+const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000';
 
 class ApiService {
   private async request<T>(endpoint: string, options?: RequestInit): Promise<T> {
