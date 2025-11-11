@@ -211,14 +211,14 @@ const QueueTableSection: React.FC<QueueTableSectionProps> = ({
   showOrder = true,
 }) => {
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-      <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-gray-50 to-white border-b border-gray-200">
+    <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden h-full flex flex-col">
+      <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-gray-50 to-white border-b border-gray-200 flex-shrink-0">
         <h2 className="text-lg font-bold text-gray-900">{title}</h2>
         <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-gray-100 text-gray-700">
           {tickets.length} {tickets.length === 1 ? 'bệnh nhân' : 'bệnh nhân'}
         </span>
       </div>
-      <div className="overflow-x-auto">
+      <div className="flex-1 overflow-auto min-h-0">
         {tickets.length === 0 ? (
           <div className="px-5 py-8 text-center">
             <div className="text-gray-400 mb-2">
@@ -583,96 +583,113 @@ const CounterDashboard: React.FC<CounterDashboardProps> = ({ counter, onBack }) 
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <button
-                onClick={onBack}
-                className="mb-3 inline-flex items-center text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
-              >
-                <svg className="w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                </svg>
-                Quay lại danh sách quầy
-              </button>
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">{counter.counterName}</h1>
-              <div className="flex items-center gap-2 text-base text-gray-600">
-                <span className="font-semibold">{counter.counterCode}</span>
-                <span>·</span>
-                <span>{counter.location}</span>
-              </div>
-            </div>
-            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-              <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold ${
-                wsConnected 
-                  ? 'bg-green-100 text-green-800' 
-                  : 'bg-red-100 text-red-800'
-              }`}>
-                <span className={`inline-flex h-2 w-2 rounded-full ${wsConnected ? 'bg-green-500' : 'bg-red-500'}`} />
-                <span>{wsConnected ? 'Realtime đang hoạt động' : 'Realtime tạm ngắt'}</span>
-              </div>
-              {formatUpdatedAt && (
-                <div className="text-sm text-gray-600 bg-gray-100 px-3 py-1.5 rounded-lg">
-                  Cập nhật: <span className="font-medium">{formatUpdatedAt}</span>
-                </div>
-              )}
-              <button
-                onClick={handleManualRefresh}
-                disabled={isRefreshing}
-                className={`inline-flex items-center gap-2 border-2 border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 rounded-lg transition-all ${
-                  isRefreshing 
-                    ? 'cursor-not-allowed opacity-70' 
-                    : 'hover:bg-gray-50 hover:border-gray-400 shadow-sm'
-                }`}
-              >
-                {isRefreshing ? (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
-                ) : (
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+    <div className="h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col p-6 overflow-hidden">
+        <div className="max-w-7xl mx-auto w-full flex-1 flex flex-col overflow-hidden">
+          {/* Header */}
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-5 mb-6 flex-shrink-0">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <button
+                  onClick={onBack}
+                  className="mb-2 inline-flex items-center text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
+                >
+                  <svg className="w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                   </svg>
+                  Quay lại danh sách quầy
+                </button>
+                <h1 className="text-2xl font-bold text-gray-900 mb-1">{counter.counterName}</h1>
+                <div className="flex items-center gap-2 text-sm text-gray-600">
+                  <span className="font-semibold">{counter.counterCode}</span>
+                  <span>·</span>
+                  <span>{counter.location}</span>
+                </div>
+              </div>
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+                <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold ${
+                  wsConnected 
+                    ? 'bg-green-100 text-green-800' 
+                    : 'bg-red-100 text-red-800'
+                }`}>
+                  <span className={`inline-flex h-2 w-2 rounded-full ${wsConnected ? 'bg-green-500' : 'bg-red-500'}`} />
+                  <span>{wsConnected ? 'Realtime đang hoạt động' : 'Realtime tạm ngắt'}</span>
+                </div>
+                {formatUpdatedAt && (
+                  <div className="text-xs text-gray-600 bg-gray-100 px-2 py-1 rounded">
+                    Cập nhật: <span className="font-medium">{formatUpdatedAt}</span>
+                  </div>
                 )}
-                Làm mới
-              </button>
+                <button
+                  onClick={handleManualRefresh}
+                  disabled={isRefreshing}
+                  className={`inline-flex items-center gap-2 border-2 border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 rounded-lg transition-all ${
+                    isRefreshing 
+                      ? 'cursor-not-allowed opacity-70' 
+                      : 'hover:bg-gray-50 hover:border-gray-400 shadow-sm'
+                  }`}
+                >
+                  {isRefreshing ? (
+                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
+                  ) : (
+                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                  )}
+                  Làm mới
+                </button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-6">
-            <QueueTableSection
-              title="Đang phục vụ"
-              tickets={currentList}
-              orderMap={orderMap}
-              emptyMessage="Chưa có bệnh nhân nào đang phục vụ"
-              showOrder={false}
-            />
+          {/* Tables Grid - Takes remaining space */}
+          <div className="flex-1 grid gap-4 lg:grid-cols-2 min-h-0 overflow-hidden">
+            {/* Left column - 50% width */}
+            <div className="grid grid-rows-[3fr_7fr] gap-4 h-full min-h-0">
+              {/* Đang phục vụ - 30% height */}
+              <div className="min-h-0 overflow-hidden">
+                <QueueTableSection
+                  title="Đang phục vụ"
+                  tickets={currentList}
+                  orderMap={orderMap}
+                  emptyMessage="Chưa có bệnh nhân nào đang phục vụ"
+                  showOrder={false}
+                />
+              </div>
 
-            <QueueTableSection
-              title="Danh sách chờ"
-              tickets={categorized.waiting}
-              orderMap={orderMap}
-              emptyMessage="Không có bệnh nhân trong danh sách chờ"
-            />
-          </div>
+              {/* Danh sách chờ - 70% height */}
+              <div className="min-h-0 overflow-hidden">
+                <QueueTableSection
+                  title="Danh sách chờ"
+                  tickets={categorized.waiting}
+                  orderMap={orderMap}
+                  emptyMessage="Không có bệnh nhân trong danh sách chờ"
+                />
+              </div>
+            </div>
 
-          <div className="space-y-6">
-            <QueueTableSection
-              title="Ưu tiên"
-              tickets={categorized.priority}
-              orderMap={orderMap}
-              emptyMessage="Không có bệnh nhân ưu tiên"
-            />
+            {/* Right column - 50% width */}
+            <div className="grid grid-rows-[3fr_7fr] gap-4 h-full min-h-0">
+              {/* Ưu tiên - 30% height */}
+              <div className="min-h-0 overflow-hidden">
+                <QueueTableSection
+                  title="Ưu tiên"
+                  tickets={categorized.priority}
+                  orderMap={orderMap}
+                  emptyMessage="Không có bệnh nhân ưu tiên"
+                />
+              </div>
 
-            <QueueTableSection
-              title="Hẹn trước"
-              tickets={categorized.scheduled}
-              orderMap={orderMap}
-              emptyMessage="Không có bệnh nhân hẹn trước đúng giờ"
-            />
+              {/* Hẹn trước - 70% height */}
+              <div className="min-h-0 overflow-hidden">
+                <QueueTableSection
+                  title="Hẹn trước"
+                  tickets={categorized.scheduled}
+                  orderMap={orderMap}
+                  emptyMessage="Không có bệnh nhân hẹn trước đúng giờ"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
