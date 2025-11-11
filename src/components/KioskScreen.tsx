@@ -19,8 +19,8 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TakeNumberResponse | null>(null);
-  const [birthYear, setBirthYear] = useState<number | undefined>(undefined);
   const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const [birthYear, setBirthYear] = useState<number | undefined>(currentYear - 18);
 
   // QR Scanner
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -48,6 +48,18 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
 
   const setGender = (gender: 'MALE' | 'FEMALE' | 'OTHER' | undefined) => {
     updateField('patientGender', gender as any);
+    // Nếu chọn Nam thì bỏ chọn mang thai
+    if (gender === 'MALE') {
+      updateField('isPregnant', false);
+    }
+  };
+
+  const handlePregnantChange = (checked: boolean) => {
+    // Nếu đang là "Khác" mà chọn mang thai thì tự động đổi thành Nữ
+    if (checked && formData.patientGender === 'OTHER') {
+      setGender('FEMALE');
+    }
+    updateField('isPregnant', checked);
   };
 
   const handleBirthYearChange = (year: number | undefined) => {
@@ -68,7 +80,17 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
       const res = await apiService.takeNumber(formData);
       setResult(res);
     } catch (err: any) {
-      setError(err?.message || 'Không thể bốc số. Vui lòng thử lại.');
+      // Extract detailed error message
+      let errorMsg = 'Không thể bốc số. Vui lòng thử lại.';
+      if (err?.message) {
+        errorMsg = err.message;
+      } else if (err?.status) {
+        errorMsg = `Lỗi ${err.status}: ${err.statusText || 'Không thể kết nối đến server'}`;
+      } else if (typeof err === 'string') {
+        errorMsg = err;
+      }
+      setError(errorMsg);
+      console.error('Take number error:', err);
     } finally {
       setLoading(false);
     }
@@ -79,7 +101,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
     setResult(null);
     setError(null);
     setGender(undefined);
-    setBirthYear(undefined);
+    setBirthYear(currentYear - 18);
   };
 
   // Auto-submit when a valid QR found
@@ -109,7 +131,17 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
       stopScanner();
       setResult(res);
     } catch (err: any) {
-      setError(err?.message || 'Không thể bốc số từ QR.');
+      // Extract detailed error message
+      let errorMsg = 'Không thể bốc số từ QR.';
+      if (err?.message) {
+        errorMsg = err.message;
+      } else if (err?.status) {
+        errorMsg = `Lỗi ${err.status}: ${err.statusText || 'Không thể kết nối đến server'}`;
+      } else if (typeof err === 'string') {
+        errorMsg = err;
+      }
+      setError(errorMsg);
+      console.error('Take number from QR error:', err);
     } finally {
       isSubmittingRef.current = false;
       setLoading(false);
@@ -197,12 +229,28 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
       lastCodeRef.current = null;
       lastScanTimeRef.current = 0;
       isSubmittingRef.current = false;
+      // Tự động bật scanner khi component mount
       startScanner();
     }
     return () => {
       stopScanner();
     };
   }, [result, selectedDeviceId]);
+
+  // Tự động bật scanner khi component mount lần đầu
+  useEffect(() => {
+    if (!result && !scanningActiveRef.current) {
+      startScanner();
+    }
+  }, []);
+
+  // Tính tuổi mặc định khi component mount
+  useEffect(() => {
+    if (birthYear && !formData.patientAge) {
+      const age = Math.max(0, currentYear - birthYear);
+      updateField('patientAge', age);
+    }
+  }, [birthYear, currentYear]);
 
   if (loading) {
     return (
@@ -293,142 +341,340 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
   }
 
   return (
-    <div className="h-screen bg-white overflow-hidden p-4">
-      <div className="h-full w-full flex flex-col">
-        <div className="flex items-center justify-between pb-3 border-b border-gray-200">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Kiosk Bốc Số</h1>
-            <p className="text-base text-gray-600">Bệnh nhân tự thao tác để lấy số</p>
+    <div className="h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex flex-col overflow-hidden">
+      <style>{`
+        @keyframes scanLine {
+          0% {
+            top: -2px;
+            opacity: 0;
+          }
+          10% {
+            opacity: 1;
+          }
+          90% {
+            opacity: 1;
+          }
+          100% {
+            top: calc(100% + 2px);
+            opacity: 0;
+          }
+        }
+      `}</style>
+      <div className="flex-1 flex flex-col p-6 gap-4 overflow-hidden">
+        {/* Header */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 px-6 py-4 flex-shrink-0">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900">Kiosk Bốc Số</h1>
+              <p className="text-base text-gray-600">Bệnh nhân tự thao tác để lấy số</p>
+            </div>
+            <button 
+              onClick={onBack} 
+              className="px-5 py-2 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all shadow-sm"
+            >
+              ← Trang chính
+            </button>
           </div>
-          <button onClick={onBack} className="border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 transition-colors">← Trang chính</button>
         </div>
 
+        {/* Error Alert */}
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 p-3 mt-3">{error}</div>
+          <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-3 rounded-lg shadow-sm flex-shrink-0">
+            <div className="flex items-center">
+              <div className="flex-shrink-0">
+                <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                </svg>
+              </div>
+              <div className="ml-3 flex-1">
+                <p className="text-sm font-medium">{error}</p>
+              </div>
+            </div>
+          </div>
         )}
 
-        <div className="flex-1 flex items-stretch gap-4 pt-4">
+        {/* Main Content - Grid layout */}
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-4 overflow-hidden">
           {/* Left: Form panel */}
-          <div className="flex-1 border border-gray-200 p-4">
-            <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4">
-              <div className="col-span-2">
-                <h2 className="text-xl font-semibold text-gray-900">Thông tin bệnh nhân</h2>
-              </div>
-
+          <div className="lg:col-span-2 bg-white rounded-lg shadow-sm border border-gray-200 p-4 overflow-y-auto">
+            <form onSubmit={handleSubmit} className="space-y-3">
+              {/* Thông tin cơ bản */}
               <div>
-                <label className="block text-gray-700 mb-1 text-sm">Tên bệnh nhân</label>
-                <input className="w-full border border-gray-300 px-3 py-2" value={formData.patientName || ''} onChange={e => updateField('patientName', e.target.value)} placeholder="VD: Nguyễn Văn A" />
-              </div>
-              <div>
-                <label className="block text-gray-700 mb-1 text-sm">Số điện thoại</label>
-                <input className="w-full border border-gray-300 px-3 py-2" value={formData.patientPhone || ''} onChange={e => updateField('patientPhone', e.target.value)} placeholder="VD: 0123456789" />
-              </div>
-              <div>
-                <label className="block text-gray-700 mb-1 text-sm">Năm sinh</label>
-                <div className="flex items-center gap-3">
-                  <input type="range" min={currentYear - 100} max={currentYear} value={birthYear ?? currentYear - 30} onChange={e => handleBirthYearChange(parseInt(e.target.value, 10))} className="flex-1" />
-                  <div className="w-24 text-right text-sm text-gray-700">{birthYear ?? '-'}</div>
+                <h2 className="text-xl font-bold text-gray-900 mb-3 pb-2 border-b border-gray-200">Thông tin bệnh nhân</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-gray-700 mb-2 text-sm font-medium">Tên bệnh nhân *</label>
+                    <input 
+                      className="w-full border-2 border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent transition-all" 
+                      value={formData.patientName || ''} 
+                      onChange={e => updateField('patientName', e.target.value)} 
+                      placeholder="VD: Nguyễn Văn A" 
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 mb-2 text-sm font-medium">Số điện thoại</label>
+                    <input 
+                      className="w-full border-2 border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent transition-all" 
+                      value={formData.patientPhone || ''} 
+                      onChange={e => updateField('patientPhone', e.target.value)} 
+                      placeholder="VD: 0123456789" 
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 mb-2 text-sm font-medium">Năm sinh</label>
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-4">
+                        <input 
+                          type="range" 
+                          min={currentYear - 100} 
+                          max={currentYear} 
+                          value={birthYear ?? currentYear - 18} 
+                          onChange={e => handleBirthYearChange(parseInt(e.target.value, 10))} 
+                          className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-gray-900"
+                        />
+                        <div className="w-20 text-right text-base font-semibold text-gray-900 bg-gray-100 px-3 py-1 rounded">{birthYear ?? '-'}</div>
+                      </div>
+                      <div className="text-sm text-gray-600">Tuổi: <span className="font-semibold">{formData.patientAge ?? '-'}</span></div>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 mb-2 text-sm font-medium">Giới tính</label>
+                    <div className="flex items-center gap-6 pt-2">
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input 
+                          type="radio" 
+                          name="gender" 
+                          checked={formData.patientGender === 'MALE'} 
+                          onChange={() => setGender('MALE')}
+                          className="w-4 h-4 text-gray-900 focus:ring-gray-900"
+                        />
+                        <span className="text-sm font-medium">Nam</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input 
+                          type="radio" 
+                          name="gender" 
+                          checked={formData.patientGender === 'FEMALE'} 
+                          onChange={() => setGender('FEMALE')}
+                          className="w-4 h-4 text-gray-900 focus:ring-gray-900"
+                        />
+                        <span className="text-sm font-medium">Nữ</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input 
+                          type="radio" 
+                          name="gender" 
+                          checked={formData.patientGender === 'OTHER'} 
+                          onChange={() => setGender('OTHER')}
+                          className="w-4 h-4 text-gray-900 focus:ring-gray-900"
+                        />
+                        <span className="text-sm font-medium">Khác</span>
+                      </label>
+                    </div>
+                  </div>
                 </div>
-                <div className="text-xs text-gray-500 mt-1">Tuổi: {formData.patientAge ?? '-'}</div>
               </div>
 
-              <div className="col-span-2">
-                <label className="block text-gray-700 mb-1 text-sm">Giới tính</label>
-                <div className="flex items-center gap-6">
-                  <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={formData.patientGender === 'MALE'} onChange={() => setGender(formData.patientGender === 'MALE' ? undefined : 'MALE')} /> Nam</label>
-                  <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={formData.patientGender === 'FEMALE'} onChange={() => setGender(formData.patientGender === 'FEMALE' ? undefined : 'FEMALE')} /> Nữ</label>
-                  <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={formData.patientGender === 'OTHER'} onChange={() => setGender(formData.patientGender === 'OTHER' ? undefined : 'OTHER')} /> Khác</label>
+              {/* Ưu tiên */}
+              <div className="pt-3 border-t border-gray-200">
+                <h3 className="text-lg font-semibold text-gray-900 mb-3">Tùy chọn ưu tiên</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <label className={`inline-flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.isPregnant ? 'border-pink-300 bg-pink-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                    <input 
+                      type="checkbox" 
+                      checked={!!formData.isPregnant} 
+                      onChange={e => handlePregnantChange(e.target.checked)}
+                      disabled={formData.patientGender === 'MALE'}
+                      className="w-5 h-5 text-pink-600 focus:ring-pink-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                    />
+                    <span className={`text-sm font-medium ${formData.patientGender === 'MALE' ? 'text-gray-400' : 'text-gray-700'}`}>
+                      Mang thai
+                    </span>
+                  </label>
+                  <label className={`inline-flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.isDisabled ? 'border-blue-300 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                    <input 
+                      type="checkbox" 
+                      checked={!!formData.isDisabled} 
+                      onChange={e => updateField('isDisabled', e.target.checked)}
+                      className="w-5 h-5 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm font-medium text-gray-700">Khuyết tật</span>
+                  </label>
+                  <label className={`inline-flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.isElderly ? 'border-amber-300 bg-amber-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                    <input 
+                      type="checkbox" 
+                      checked={!!formData.isElderly} 
+                      onChange={e => updateField('isElderly', e.target.checked)}
+                      className="w-5 h-5 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span className="text-sm font-medium text-gray-700">Người cao tuổi</span>
+                  </label>
+                </div>
+                {formData.patientGender === 'MALE' && (
+                  <p className="text-xs text-gray-500 mt-2">* Không thể chọn "Mang thai" khi giới tính là Nam</p>
+                )}
+              </div>
+
+              {/* Ghi chú */}
+              <div>
+                <label className="block text-gray-700 mb-2 text-sm font-medium">Ghi chú</label>
+                <textarea 
+                  className="w-full border-2 border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent transition-all resize-none" 
+                  rows={3} 
+                  value={formData.notes || ''} 
+                  onChange={e => updateField('notes', e.target.value)} 
+                  placeholder="VD: Khám tim mạch, tái khám..." 
+                />
+              </div>
+
+              {/* Tùy chọn khác */}
+              <div className="pt-3 border-t border-gray-200">
+                <h3 className="text-lg font-semibold text-gray-900 mb-3">Thông tin bổ sung</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-gray-700 mb-2 text-sm font-medium">Mã hồ sơ</label>
+                    <input 
+                      className="w-full border-2 border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent transition-all font-mono text-sm" 
+                      value={formData.patientProfileCode || ''} 
+                      onChange={e => updateField('patientProfileCode', e.target.value)} 
+                      placeholder="VD: PR-12345" 
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 mb-2 text-sm font-medium">Mã lịch khám</label>
+                    <input 
+                      className="w-full border-2 border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent transition-all font-mono text-sm" 
+                      value={formData.appointmentCode || ''} 
+                      onChange={e => updateField('appointmentCode', e.target.value)} 
+                      placeholder="VD: APT-67890" 
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-4">
-                <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={!!formData.isPregnant} onChange={e => updateField('isPregnant', e.target.checked)} /> Mang thai</label>
-                <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={!!formData.isDisabled} onChange={e => updateField('isDisabled', e.target.checked)} /> Khuyết tật</label>
-                <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={!!formData.isElderly} onChange={e => updateField('isElderly', e.target.checked)} /> Người cao tuổi</label>
-              </div>
-
-              <div className="col-span-2">
-                <label className="block text-gray-700 mb-1 text-sm">Ghi chú</label>
-                <textarea className="w-full border border-gray-300 px-3 py-2" rows={2} value={formData.notes || ''} onChange={e => updateField('notes', e.target.value)} placeholder="VD: Khám tim mạch" />
-              </div>
-
-              <div className="col-span-2 pt-1 border-t border-gray-200">
-                <h2 className="text-xl font-semibold text-gray-900 mt-2">Tùy chọn khác</h2>
-              </div>
-
-              <div>
-                <label className="block text-gray-700 mb-1 text-sm">Mã hồ sơ</label>
-                <input className="w-full border border-gray-300 px-3 py-2" value={formData.patientProfileCode || ''} onChange={e => updateField('patientProfileCode', e.target.value)} placeholder="VD: PR-12345" />
-              </div>
-              <div>
-                <label className="block text-gray-700 mb-1 text-sm">Mã lịch khám</label>
-                <input className="w-full border border-gray-300 px-3 py-2" value={formData.appointmentCode || ''} onChange={e => updateField('appointmentCode', e.target.value)} placeholder="VD: APT-67890" />
-              </div>
-              <div className="col-span-2 border border-gray-200 p-3">
-                <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={!!formData.isVIP} onChange={e => updateField('isVIP', e.target.checked)} /> Khám VIP</label>
-              </div>
-
-              <div className="col-span-2 mt-1 flex gap-3">
-                <button type="submit" className="bg-gray-900 text-white px-5 py-2 font-semibold hover:bg-gray-800 transition-colors">Bốc số</button>
-                <button type="button" onClick={resetForm} className="border border-gray-300 px-5 py-2 text-gray-700 hover:bg-gray-50 transition-colors">Làm mới</button>
+              {/* Submit buttons */}
+              <div className="pt-3 border-t border-gray-200 flex gap-3">
+                <button 
+                  type="submit" 
+                  className="flex-1 bg-gray-900 text-white px-5 py-3 font-bold text-base rounded-lg hover:bg-gray-800 transition-all shadow-lg hover:shadow-xl"
+                >
+                  Bốc số
+                </button>
+                <button 
+                  type="button" 
+                  onClick={resetForm} 
+                  className="px-5 py-3 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all"
+                >
+                  Làm mới
+                </button>
               </div>
             </form>
           </div>
 
           {/* Right: Camera Scanner panel */}
-          <div className="w-96 border border-gray-200 p-4 flex flex-col">
-            <h3 className="text-lg font-semibold text-gray-900 mb-3">Quét mã QR</h3>
-            <div className="relative aspect-[4/3] bg-black overflow-hidden">
-              <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" muted playsInline />
-              <div className="absolute inset-0 border-2 border-white/50 pointer-events-none" />
-            </div>
-            {scannerError && (
-              <div className="text-xs text-red-600 mt-2">{scannerError}</div>
-            )}
-            {scannerStatus && !scannerError && (
-              <div className="text-xs text-gray-600 mt-2">{scannerStatus}</div>
-            )}
-            <div className="text-xs text-gray-600 mt-2">
-              Đưa mã QR vào khung. Hệ thống sẽ tự nhận PR- (mã hồ sơ) hoặc APT- (mã lịch khám) và bốc số ngay.
-            </div>
-            <div className="mt-2 flex flex-col gap-2">
-              {videoDevices.length > 1 && (
-                <select className="border border-gray-300 px-2 py-1 text-sm" value={selectedDeviceId} onChange={e => setSelectedDeviceId(e.target.value || undefined)}>
-                  {videoDevices.map(d => (
-                    <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${d.deviceId.slice(-4)}`}</option>
-                  ))}
-                </select>
-              )}
-              <div className="flex gap-2">
-                <button type="button" onClick={startScanner} className="border border-gray-300 px-3 py-1 text-gray-700 hover:bg-gray-50">Bật camera</button>
-                <button type="button" onClick={stopScanner} className="border border-gray-300 px-3 py-1 text-gray-700 hover:bg-gray-50">Tắt camera</button>
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 flex flex-col overflow-hidden">
+            <h3 className="text-lg font-bold text-gray-900 mb-3 flex-shrink-0">Quét mã QR</h3>
+            <div className="flex-1 relative bg-black rounded-lg overflow-hidden mb-3 min-h-0">
+              <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" muted playsInline autoPlay />
+              <div className="absolute inset-0 border-4 border-white/60 rounded-lg pointer-events-none" />
+              {/* Scanning line animation */}
+              <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-lg">
+                <div 
+                  className="absolute left-0 right-0 h-1 bg-gradient-to-b from-transparent via-red-500 to-transparent shadow-[0_0_15px_rgba(239,68,68,1)]"
+                  style={{
+                    animation: 'scanLine 2s ease-in-out infinite',
+                    top: '-2px',
+                  }}
+                />
               </div>
             </div>
+            {scannerError && (
+              <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-2 rounded mb-2 text-xs flex-shrink-0">
+                {scannerError}
+              </div>
+            )}
+            {scannerStatus && !scannerError && (
+              <div className="bg-blue-50 border-l-4 border-blue-500 text-blue-700 p-2 rounded mb-2 text-xs flex-shrink-0">
+                {scannerStatus}
+              </div>
+            )}
+            <div className="text-xs text-gray-600 mb-2 leading-relaxed flex-shrink-0">
+              Đưa mã QR vào khung. Hệ thống sẽ tự nhận <span className="font-semibold">PR-</span> (mã hồ sơ) hoặc <span className="font-semibold">APT-</span> (mã lịch khám) và bốc số ngay.
+            </div>
+            {videoDevices.length > 1 && (
+              <select 
+                className="w-full border-2 border-gray-300 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent flex-shrink-0"
+                value={selectedDeviceId} 
+                onChange={e => setSelectedDeviceId(e.target.value || undefined)}
+              >
+                {videoDevices.map(d => (
+                  <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${d.deviceId.slice(-4)}`}</option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 
         {/* Confirm priority modal */}
         {showConfirm && (
-          <div className="fixed inset-0 bg-black/40 flex items-center justify-center">
-            <div className="bg-white p-6 w-[520px] border border-gray-200">
-              <h3 className="text-xl font-semibold text-gray-900 mb-4">Xác nhận thông tin ưu tiên</h3>
-              <p className="text-sm text-gray-600 mb-4">Vui lòng xác nhận các tuỳ chọn ưu tiên (nếu có):</p>
-              <div className="flex items-center gap-6 mb-4">
-                <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmIsPregnant} onChange={e => setConfirmIsPregnant(e.target.checked)} /> Mang thai</label>
-                <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmIsDisabled} onChange={e => setConfirmIsDisabled(e.target.checked)} /> Khuyết tật</label>
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <div className="bg-white rounded-lg shadow-xl border border-gray-200 p-6 w-[560px]">
+              <h3 className="text-2xl font-bold text-gray-900 mb-2">Xác nhận thông tin ưu tiên</h3>
+              <p className="text-sm text-gray-600 mb-6">Vui lòng xác nhận các tuỳ chọn ưu tiên (nếu có):</p>
+              <div className="space-y-3 mb-6">
+                <label className={`flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${confirmIsPregnant ? 'border-pink-300 bg-pink-50' : 'border-gray-200 hover:border-gray-300'} ${formData.patientGender === 'MALE' ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                  <input 
+                    type="checkbox" 
+                    checked={confirmIsPregnant} 
+                    onChange={e => {
+                      const checked = e.target.checked;
+                      if (checked && formData.patientGender === 'OTHER') {
+                        setGender('FEMALE');
+                      }
+                      setConfirmIsPregnant(checked);
+                    }}
+                    disabled={formData.patientGender === 'MALE'}
+                    className="w-5 h-5 text-pink-600 focus:ring-pink-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  />
+                  <span className={`text-sm font-medium ${formData.patientGender === 'MALE' ? 'text-gray-400' : 'text-gray-700'}`}>
+                    Mang thai
+                  </span>
+                </label>
+                <label className={`flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${confirmIsDisabled ? 'border-blue-300 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                  <input 
+                    type="checkbox" 
+                    checked={confirmIsDisabled} 
+                    onChange={e => setConfirmIsDisabled(e.target.checked)}
+                    className="w-5 h-5 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="text-sm font-medium text-gray-700">Khuyết tật</span>
+                </label>
               </div>
-              <div className="flex justify-end gap-2">
-                <button className="border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50" onClick={() => { setShowConfirm(false); setPendingCode(null); setScannerStatus('Đang quét...'); startScanner(); }}>Hủy</button>
-                <button className="bg-gray-900 text-white px-4 py-2 font-semibold hover:bg-gray-800" onClick={() => {
-                  const code = pendingCode;
-                  setShowConfirm(false);
-                  if (code) {
-                    submitWithCode(code, {
-                      isPregnant: confirmIsPregnant,
-                      isDisabled: confirmIsDisabled,
-                    });
-                  }
-                }}>Tiếp tục bốc số</button>
+              {formData.patientGender === 'MALE' && (
+                <p className="text-xs text-gray-500 mb-4">* Không thể chọn "Mang thai" khi giới tính là Nam</p>
+              )}
+              <div className="flex justify-end gap-3">
+                <button 
+                  className="px-6 py-3 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 transition-all" 
+                  onClick={() => { setShowConfirm(false); setPendingCode(null); setScannerStatus('Đang quét...'); startScanner(); }}
+                >
+                  Hủy
+                </button>
+                <button 
+                  className="px-6 py-3 bg-gray-900 text-white font-bold rounded-lg hover:bg-gray-800 transition-all shadow-lg" 
+                  onClick={() => {
+                    const code = pendingCode;
+                    setShowConfirm(false);
+                    if (code) {
+                      submitWithCode(code, {
+                        isPregnant: confirmIsPregnant,
+                        isDisabled: confirmIsDisabled,
+                      });
+                    }
+                  }}
+                >
+                  Tiếp tục bốc số
+                </button>
               </div>
             </div>
           </div>
