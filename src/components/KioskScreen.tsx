@@ -576,16 +576,26 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
             <h3 className="text-lg font-bold text-gray-900 mb-3 flex-shrink-0">Quét mã QR</h3>
             <div className="flex-1 relative bg-black rounded-lg overflow-hidden mb-3 min-h-0">
               <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" muted playsInline autoPlay />
-              <div className="absolute inset-0 border-4 border-white/60 rounded-lg pointer-events-none" />
-              {/* Scanning line animation */}
-              <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-lg">
-                <div 
-                  className="absolute left-0 right-0 h-1 bg-gradient-to-b from-transparent via-red-500 to-transparent shadow-[0_0_15px_rgba(239,68,68,1)]"
-                  style={{
-                    animation: 'scanLine 2s ease-in-out infinite',
-                    top: '-2px',
-                  }}
-                />
+              {/* Overlay with red frame */}
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center py-8">
+                {/* Center square with big shadow to dim outside */}
+                <div className="relative w-64 h-64 shadow-[0_0_0_200vmax_rgba(0,0,0,0.5)]">
+                  {/* Four red corner brackets */}
+                  <div className="absolute top-0 left-0 w-14 h-14 border-t-4 border-l-4 border-red-500" />
+                  <div className="absolute top-0 right-0 w-14 h-14 border-t-4 border-r-4 border-red-500" />
+                  <div className="absolute bottom-0 left-0 w-14 h-14 border-b-4 border-l-4 border-red-500" />
+                  <div className="absolute bottom-0 right-0 w-14 h-14 border-b-4 border-r-4 border-red-500" />
+                  {/* Scanning line animation - only inside the red frame */}
+                  <div className="absolute inset-0 pointer-events-none overflow-hidden">
+                    <div 
+                      className="absolute left-0 right-0 h-1 bg-gradient-to-b from-transparent via-red-500 to-transparent shadow-[0_0_15px_rgba(239,68,68,1)]"
+                      style={{
+                        animation: 'scanLine 2s ease-in-out infinite',
+                        top: '-2px',
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
             {scannerError && (
