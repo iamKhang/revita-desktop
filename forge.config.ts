@@ -48,6 +48,10 @@ const getWsDomain = (url: string): string => {
 };
 const wsDomain = getWsDomain(wsUrl);
 
+// Get port from environment variable, default to 9000
+const webpackPort = parseInt(process.env.PORT || '9000', 10);
+const loggerPort = webpackPort + 1;
+
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
@@ -58,8 +62,8 @@ const config: ForgeConfig = {
   plugins: [
     new AutoUnpackNativesPlugin({}),
     new WebpackPlugin({
-      port: 9000,
-      loggerPort: 9001,
+      port: webpackPort,
+      loggerPort: loggerPort,
       mainConfig,
       renderer: {
         config: rendererConfig,

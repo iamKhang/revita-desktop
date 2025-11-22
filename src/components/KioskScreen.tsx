@@ -478,7 +478,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
               {/* Ưu tiên */}
               <div className="pt-3 border-t border-gray-200">
                 <h3 className="text-lg font-semibold text-gray-900 mb-3">Tùy chọn ưu tiên</h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                   <label className={`inline-flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.isPregnant ? 'border-pink-300 bg-pink-50' : 'border-gray-200 hover:border-gray-300'}`}>
                     <input 
                       type="checkbox" 
@@ -508,6 +508,15 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                       className="w-5 h-5 text-amber-600 focus:ring-amber-500"
                     />
                     <span className="text-sm font-medium text-gray-700">Người cao tuổi</span>
+                  </label>
+                  <label className={`inline-flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.isVIP ? 'border-purple-300 bg-purple-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                    <input 
+                      type="checkbox" 
+                      checked={!!formData.isVIP} 
+                      onChange={e => updateField('isVIP', e.target.checked)}
+                      className="w-5 h-5 text-purple-600 focus:ring-purple-500"
+                    />
+                    <span className="text-sm font-medium text-gray-700">Khám dịch vụ</span>
                   </label>
                 </div>
                 {formData.patientGender === 'MALE' && (
