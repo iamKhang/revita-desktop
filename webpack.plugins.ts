@@ -23,5 +23,6 @@ export const plugins = [
   new DefinePlugin({
     'process.env.API_BASE_URL': JSON.stringify(process.env.API_BASE_URL || 'http://localhost:3000'),
     'process.env.WEBSOCKET_URL': JSON.stringify(process.env.WEBSOCKET_URL || 'ws://localhost:3000/counters'),
+    'process.env.PASSWORD': JSON.stringify(process.env.PASSWORD || '123456789'),
   }),
 ];

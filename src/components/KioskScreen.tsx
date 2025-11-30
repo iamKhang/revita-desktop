@@ -42,12 +42,49 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
   const [confirmIsPregnant, setConfirmIsPregnant] = useState<boolean>(false);
   const [confirmIsDisabled, setConfirmIsDisabled] = useState<boolean>(false);
 
+  // Password modal for going back
+  const [showPasswordModal, setShowPasswordModal] = useState<boolean>(false);
+  const [passwordInput, setPasswordInput] = useState<string>('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  
+  // Get password from env
+  const ADMIN_PASSWORD = (process.env.PASSWORD as string) || '123456789';
+
   const updateField = (field: keyof TakeNumberRequest, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
+  const handleBackClick = () => {
+    setShowPasswordModal(true);
+    setPasswordInput('');
+    setPasswordError(null);
+  };
+
+  const handlePasswordSubmit = () => {
+    if (passwordInput === ADMIN_PASSWORD) {
+      setShowPasswordModal(false);
+      setPasswordInput('');
+      setPasswordError(null);
+      onBack();
+    } else {
+      setPasswordError('Mật khẩu không đúng. Vui lòng thử lại.');
+      setPasswordInput('');
+    }
+  };
+
+  const handlePasswordCancel = () => {
+    setShowPasswordModal(false);
+    setPasswordInput('');
+    setPasswordError(null);
+  };
+
   const setGender = (gender: 'MALE' | 'FEMALE' | 'OTHER' | undefined) => {
-    updateField('patientGender', gender as any);
+    // Đảm bảo gửi đúng giá trị, không phải undefined
+    if (gender === undefined) {
+      updateField('patientGender', undefined);
+    } else {
+      updateField('patientGender', gender);
+    }
     // Nếu chọn Nam thì bỏ chọn mang thai
     if (gender === 'MALE') {
       updateField('isPregnant', false);
@@ -67,8 +104,15 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
     if (year) {
       const age = Math.max(0, currentYear - year);
       updateField('patientAge', age);
+      // Tự động set isElderly = true nếu tuổi >= 75
+      if (age >= 75) {
+        updateField('isElderly', true);
+      } else {
+        updateField('isElderly', false);
+      }
     } else {
       updateField('patientAge', undefined);
+      updateField('isElderly', false);
     }
   };
 
@@ -77,7 +121,30 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
     try {
       setLoading(true);
       setError(null);
-      const res = await apiService.takeNumber(formData);
+      // Tự động set isElderly dựa trên tuổi trước khi submit
+      const finalFormData = { ...formData };
+      if (finalFormData.patientAge !== undefined) {
+        finalFormData.isElderly = finalFormData.patientAge >= 75;
+      }
+      
+      // Đảm bảo gửi đúng dữ liệu, loại bỏ các trường undefined
+      const payload: TakeNumberRequest = {
+        ...finalFormData,
+        // Đảm bảo giới tính được gửi đúng (không phải undefined nếu đã chọn)
+        patientGender: finalFormData.patientGender || undefined,
+      };
+      console.log('[KioskScreen] Submitting form data:', payload);
+      const res = await apiService.takeNumber(payload);
+      
+      // Khi submit thủ công, không cập nhật lại form với dữ liệu từ API
+      // (chỉ cập nhật khi quét QR để hiển thị thông tin từ database)
+      // Chỉ cập nhật birthYear dựa trên tuổi từ API nếu có
+      if (res?.patientInfo?.age) {
+        const age = res.patientInfo.age;
+        const calculatedBirthYear = currentYear - age;
+        setBirthYear(calculatedBirthYear);
+      }
+      
       setResult(res);
     } catch (err: any) {
       // Extract detailed error message
@@ -97,10 +164,21 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
   };
 
   const resetForm = () => {
-    setFormData({ isPregnant: false, isDisabled: false, isElderly: false, isVIP: false });
+    setFormData({ 
+      isPregnant: false, 
+      isDisabled: false, 
+      isElderly: false, 
+      isVIP: false,
+      patientName: undefined,
+      patientAge: undefined,
+      patientGender: undefined,
+      patientPhone: undefined,
+      notes: undefined,
+      patientProfileCode: undefined,
+      appointmentCode: undefined,
+    });
     setResult(null);
     setError(null);
-    setGender(undefined);
     setBirthYear(currentYear - 18);
   };
 
@@ -111,9 +189,27 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
 
     let payload: TakeNumberRequest | null = null;
     if (text.startsWith('PR-')) {
-      payload = { ...formData, patientProfileCode: text, appointmentCode: undefined };
+      // Khi có mã QR, không gửi tuổi/tên/giới tính từ form để API tự lấy từ database
+      payload = { 
+        ...formData, 
+        patientProfileCode: text, 
+        appointmentCode: undefined,
+        // Xóa các trường này để API tự lấy từ database
+        patientAge: undefined,
+        patientName: undefined,
+        patientGender: undefined,
+      };
     } else if (text.startsWith('APT-')) {
-      payload = { ...formData, appointmentCode: text, patientProfileCode: undefined };
+      // Khi có mã QR, không gửi tuổi/tên/giới tính từ form để API tự lấy từ database
+      payload = { 
+        ...formData, 
+        appointmentCode: text, 
+        patientProfileCode: undefined,
+        // Xóa các trường này để API tự lấy từ database
+        patientAge: undefined,
+        patientName: undefined,
+        patientGender: undefined,
+      };
     }
     if (!payload) return;
 
@@ -129,6 +225,24 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
         ...(overrides || {}),
       });
       stopScanner();
+      
+      // Cập nhật form với dữ liệu từ API response nếu có
+      if (res?.patientInfo) {
+        const patientInfo = res.patientInfo;
+        // Cập nhật form với thông tin từ API
+        updateField('patientName', patientInfo.name);
+        updateField('patientAge', patientInfo.age);
+        updateField('patientGender', patientInfo.gender);
+        
+        // Cập nhật birthYear dựa trên tuổi từ API
+        if (patientInfo.age) {
+          const calculatedBirthYear = currentYear - patientInfo.age;
+          setBirthYear(calculatedBirthYear);
+          // Tự động set isElderly = true nếu tuổi >= 75
+          updateField('isElderly', patientInfo.age >= 75);
+        }
+      }
+      
       setResult(res);
     } catch (err: any) {
       // Extract detailed error message
@@ -244,13 +358,36 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
     }
   }, []);
 
-  // Tính tuổi mặc định khi component mount
+  // Tính tuổi từ birthYear chỉ khi không có patientProfileCode hoặc appointmentCode
+  // (tránh ghi đè dữ liệu từ API khi quét QR)
   useEffect(() => {
-    if (birthYear && !formData.patientAge) {
+    if (birthYear && !formData.patientAge && !formData.patientProfileCode && !formData.appointmentCode) {
       const age = Math.max(0, currentYear - birthYear);
       updateField('patientAge', age);
     }
-  }, [birthYear, currentYear]);
+  }, [birthYear, currentYear, formData.patientProfileCode, formData.appointmentCode]);
+
+  // Tự động set isElderly dựa trên patientAge
+  useEffect(() => {
+    if (formData.patientAge !== undefined) {
+      const shouldBeElderly = formData.patientAge >= 75;
+      setFormData(prev => {
+        // Chỉ cập nhật nếu giá trị khác với giá trị hiện tại để tránh vòng lặp
+        if (prev.isElderly !== shouldBeElderly) {
+          return { ...prev, isElderly: shouldBeElderly };
+        }
+        return prev;
+      });
+    } else {
+      setFormData(prev => {
+        // Nếu không có tuổi thì set về false
+        if (prev.isElderly) {
+          return { ...prev, isElderly: false };
+        }
+        return prev;
+      });
+    }
+  }, [formData.patientAge]);
 
   if (loading) {
     return (
@@ -281,7 +418,6 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
         <div class="code">${t.queueNumber}</div>
         <div class="row">
           <div class="cell"><span class="label">Tên:</span> ${t.patientName}</div>
-          <div class="cell"><span class="label">Tuổi:</span> ${t.patientAge}</div>
           <div class="cell"><span class="label">Quầy:</span> ${t.counterCode} - ${t.counterName}</div>
           <div class="cell"><span class="label">Chờ ước tính:</span> ${t.estimatedWaitTime} phút</div>
           <div class="cell"><span class="label">Ưu tiên:</span> ${t.priorityLevel}</div>
@@ -303,7 +439,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
               <h1 className="text-3xl font-bold text-gray-900">Kiosk Bốc Số</h1>
               <p className="text-base text-gray-600">Bốc số thành công</p>
             </div>
-            <button onClick={onBack} className="border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 transition-colors">← Trang chính</button>
+            <button onClick={handleBackClick} className="border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 transition-colors">← Trang chính</button>
           </div>
 
           <div className="flex-1 flex items-stretch gap-4 pt-4">
@@ -313,7 +449,6 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                 <div className="text-lg text-gray-700 mb-6">Mã khám</div>
                 <div className="grid grid-cols-2 gap-x-8 gap-y-3 text-gray-800 text-base">
                   <div><span className="font-semibold">Tên:</span> {t.patientName}</div>
-                  <div><span className="font-semibold">Tuổi:</span> {t.patientAge}</div>
                   <div><span className="font-semibold">Quầy:</span> {t.counterCode} - {t.counterName}</div>
                   <div><span className="font-semibold">Chờ ước tính:</span> {t.estimatedWaitTime} phút</div>
                   <div><span className="font-semibold">Ưu tiên:</span> {t.priorityLevel}</div>
@@ -321,7 +456,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                 </div>
                 <div className="mt-6 flex justify-center gap-3">
                   <button onClick={() => { resetForm(); }} className="bg-gray-900 text-white px-5 py-2 font-semibold hover:bg-gray-800 transition-colors">Bốc số khác</button>
-                  <button onClick={() => { onBack(); }} className="border border-gray-300 px-5 py-2 text-gray-700 hover:bg-gray-50 transition-colors">Về trang chính</button>
+                  <button onClick={handleBackClick} className="border border-gray-300 px-5 py-2 text-gray-700 hover:bg-gray-50 transition-colors">Về trang chính</button>
                 </div>
               </div>
             </div>
@@ -369,7 +504,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
               <p className="text-base text-gray-600">Bệnh nhân tự thao tác để lấy số</p>
             </div>
             <button 
-              onClick={onBack} 
+              onClick={handleBackClick} 
               className="px-5 py-2 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all shadow-sm"
             >
               ← Trang chính
@@ -434,7 +569,6 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                         />
                         <div className="w-20 text-right text-base font-semibold text-gray-900 bg-gray-100 px-3 py-1 rounded">{birthYear ?? '-'}</div>
                       </div>
-                      <div className="text-sm text-gray-600">Tuổi: <span className="font-semibold">{formData.patientAge ?? '-'}</span></div>
                     </div>
                   </div>
                   <div>
@@ -478,7 +612,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
               {/* Ưu tiên */}
               <div className="pt-3 border-t border-gray-200">
                 <h3 className="text-lg font-semibold text-gray-900 mb-3">Tùy chọn ưu tiên</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <label className={`inline-flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.isPregnant ? 'border-pink-300 bg-pink-50' : 'border-gray-200 hover:border-gray-300'}`}>
                     <input 
                       type="checkbox" 
@@ -499,15 +633,6 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                       className="w-5 h-5 text-blue-600 focus:ring-blue-500"
                     />
                     <span className="text-sm font-medium text-gray-700">Khuyết tật</span>
-                  </label>
-                  <label className={`inline-flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.isElderly ? 'border-amber-300 bg-amber-50' : 'border-gray-200 hover:border-gray-300'}`}>
-                    <input 
-                      type="checkbox" 
-                      checked={!!formData.isElderly} 
-                      onChange={e => updateField('isElderly', e.target.checked)}
-                      className="w-5 h-5 text-amber-600 focus:ring-amber-500"
-                    />
-                    <span className="text-sm font-medium text-gray-700">Người cao tuổi</span>
                   </label>
                   <label className={`inline-flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.isVIP ? 'border-purple-300 bg-purple-50' : 'border-gray-200 hover:border-gray-300'}`}>
                     <input 
@@ -582,8 +707,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
 
           {/* Right: Camera Scanner panel */}
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 flex flex-col overflow-hidden">
-            <h3 className="text-lg font-bold text-gray-900 mb-3 flex-shrink-0">Quét mã QR</h3>
-            <div className="flex-1 relative bg-black rounded-lg overflow-hidden mb-3 min-h-0">
+            <div className="flex-1 relative bg-black rounded-lg overflow-hidden min-h-0">
               <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" muted playsInline autoPlay />
               {/* Overlay with red frame */}
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center py-8">
@@ -607,30 +731,6 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                 </div>
               </div>
             </div>
-            {scannerError && (
-              <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-2 rounded mb-2 text-xs flex-shrink-0">
-                {scannerError}
-              </div>
-            )}
-            {scannerStatus && !scannerError && (
-              <div className="bg-blue-50 border-l-4 border-blue-500 text-blue-700 p-2 rounded mb-2 text-xs flex-shrink-0">
-                {scannerStatus}
-              </div>
-            )}
-            <div className="text-xs text-gray-600 mb-2 leading-relaxed flex-shrink-0">
-              Đưa mã QR vào khung. Hệ thống sẽ tự nhận <span className="font-semibold">PR-</span> (mã hồ sơ) hoặc <span className="font-semibold">APT-</span> (mã lịch khám) và bốc số ngay.
-            </div>
-            {videoDevices.length > 1 && (
-              <select 
-                className="w-full border-2 border-gray-300 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent flex-shrink-0"
-                value={selectedDeviceId} 
-                onChange={e => setSelectedDeviceId(e.target.value || undefined)}
-              >
-                {videoDevices.map(d => (
-                  <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${d.deviceId.slice(-4)}`}</option>
-                ))}
-              </select>
-            )}
           </div>
         </div>
 
@@ -693,6 +793,51 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                   }}
                 >
                   Tiếp tục bốc số
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Password modal for going back */}
+        {showPasswordModal && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <div className="bg-white rounded-lg shadow-xl border border-gray-200 p-6 w-[400px]">
+              <h3 className="text-2xl font-bold text-gray-900 mb-2">Xác nhận mật khẩu</h3>
+              <p className="text-sm text-gray-600 mb-4">Vui lòng nhập mật khẩu để quay về trang chính:</p>
+              <div className="mb-4">
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    setPasswordError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      handlePasswordSubmit();
+                    }
+                  }}
+                  className="w-full border-2 border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent transition-all"
+                  placeholder="Nhập mật khẩu"
+                  autoFocus
+                />
+                {passwordError && (
+                  <p className="text-red-600 text-sm mt-2">{passwordError}</p>
+                )}
+              </div>
+              <div className="flex justify-end gap-3">
+                <button
+                  className="px-6 py-3 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 transition-all"
+                  onClick={handlePasswordCancel}
+                >
+                  Hủy
+                </button>
+                <button
+                  className="px-6 py-3 bg-gray-900 text-white font-bold rounded-lg hover:bg-gray-800 transition-all shadow-lg"
+                  onClick={handlePasswordSubmit}
+                >
+                  Xác nhận
                 </button>
               </div>
             </div>
