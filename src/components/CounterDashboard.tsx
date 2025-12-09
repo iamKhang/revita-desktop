@@ -195,11 +195,6 @@ const buildBadges = (ticket: QueueTicketSnapshot): Badge[] => {
     badges.push({ label: `Gọi ${ticket.callCount}`, className: 'bg-gray-100 text-gray-700' });
   }
 
-  const appointmentCode = extractAppointmentCode(ticket);
-  if (appointmentCode) {
-    badges.push({ label: `Hẹn ${appointmentCode}`, className: 'bg-sky-100 text-sky-700' });
-  }
-
   return badges;
 };
 

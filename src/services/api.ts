@@ -188,6 +188,146 @@ class ApiService {
       }
     );
   }
+
+  // Get patient profile by code (for QR scanning)
+  async getPatientProfileByCode(code: string): Promise<{
+    name: string;
+    age: number;
+    gender: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
+    profileCode: string;
+    dateOfBirth?: string;
+    phone?: string;
+    isPregnant?: boolean;
+    isDisabled?: boolean;
+  }> {
+    const response = await this.request<any>(
+      `/api/patient-profiles/code/${encodeURIComponent(code)}`,
+      {
+        method: 'GET',
+      }
+    );
+    
+    // Calculate age from dateOfBirth
+    let age = 0;
+    if (response.dateOfBirth) {
+      const birthDate = new Date(response.dateOfBirth);
+      const today = new Date();
+      age = today.getFullYear() - birthDate.getFullYear();
+      const monthDiff = today.getMonth() - birthDate.getMonth();
+      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+        age--;
+      }
+    }
+    
+    // Normalize gender from database format (male/female) to enum format (MALE/FEMALE)
+    const normalizeGender = (gender: string | null | undefined): 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN' => {
+      if (!gender) return 'UNKNOWN';
+      const genderLower = gender.toLowerCase();
+      if (genderLower === 'male' || genderLower === 'm' || genderLower === 'nam') {
+        return 'MALE';
+      } else if (genderLower === 'female' || genderLower === 'f' || genderLower === 'nữ') {
+        return 'FEMALE';
+      } else if (genderLower === 'other' || genderLower === 'o' || genderLower === 'khác') {
+        return 'OTHER';
+      }
+      return 'UNKNOWN';
+    };
+    
+    return {
+      name: response.name || '',
+      age,
+      gender: normalizeGender(response.gender),
+      profileCode: response.profileCode || code,
+      dateOfBirth: response.dateOfBirth,
+      phone: response.phone,
+      isPregnant: response.isPregnant,
+      isDisabled: response.isDisabled,
+    };
+  }
+
+  // Clinic Rooms: Get all clinic rooms
+  async getClinicRooms(page: number = 1, limit: number = 100, specialtyId?: string): Promise<{
+    data: Array<{
+      id: string;
+      roomCode: string;
+      roomName: string;
+      specialty?: {
+        id: string;
+        name: string;
+        specialtyCode: string;
+      };
+    }>;
+    meta: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  }> {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    if (specialtyId) {
+      params.append('specialtyId', specialtyId);
+    }
+    return this.request(`/api/clinic-rooms?${params.toString()}`);
+  }
+
+  // Clinic Rooms: Get prescription services by clinic room
+  async getPrescriptionServicesByClinicRoom(clinicRoomId: string): Promise<Array<{
+    id: string;
+    prescriptionId: string;
+    prescriptionCode: string;
+    serviceId: string;
+    serviceName: string;
+    status: string;
+    patientProfileId: string;
+    patientName: string;
+    doctorId?: string;
+    doctorName?: string;
+    technicianId?: string;
+    technicianName?: string;
+    boothId?: string;
+    boothCode?: string;
+    boothName?: string;
+  }>> {
+    return this.request(`/api/clinic-rooms/${clinicRoomId}/prescription-services`);
+  }
+
+  // Appointment: Get appointment by code
+  async getAppointmentByCode(code: string): Promise<{
+    appointmentId: string;
+    appointmentCode: string;
+    patientProfile: {
+      id: string;
+      profileCode: string;
+      name: string;
+      age?: number;
+      gender?: string;
+      dateOfBirth?: string;
+      phone?: string;
+      isPregnant?: boolean;
+      isDisabled?: boolean;
+    };
+    doctor?: {
+      id: string;
+      name: string;
+    };
+    specialty?: {
+      id: string;
+      name: string;
+    };
+    service?: {
+      id: string;
+      name: string;
+    };
+    appointmentDate?: string;
+    startTime?: string;
+    endTime?: string;
+  }> {
+    return this.request(`/api/appointment-booking/appointments/code/${encodeURIComponent(code)}`);
+  }
 }
 
 export const apiService = new ApiService();

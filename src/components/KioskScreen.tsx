@@ -36,11 +36,27 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
   const scanningActiveRef = useRef<boolean>(false);
   const isSubmittingRef = useRef<boolean>(false);
 
-  // Confirm priority options after QR detection
-  const [showConfirm, setShowConfirm] = useState<boolean>(false);
-  const [pendingCode, setPendingCode] = useState<string | null>(null);
-  const [confirmIsPregnant, setConfirmIsPregnant] = useState<boolean>(false);
-  const [confirmIsDisabled, setConfirmIsDisabled] = useState<boolean>(false);
+  // Dialog chọn loại khám sau khi quét QR patient profile (PP)
+  const [showServiceTypeDialog, setShowServiceTypeDialog] = useState<boolean>(false);
+  // Dialog xác nhận lấy số từ appointment QR
+  const [showAppointmentConfirmDialog, setShowAppointmentConfirmDialog] = useState<boolean>(false);
+  // Thông tin appointment đã quét QR
+  const [scannedAppointmentInfo, setScannedAppointmentInfo] = useState<{
+    appointmentCode: string;
+    appointmentDate?: string;
+    startTime?: string;
+    endTime?: string;
+    doctorName?: string;
+    specialtyName?: string;
+    isTooEarly: boolean; // Sớm hơn 15 phút
+  } | null>(null);
+  // Thông tin bệnh nhân đã quét QR
+  const [scannedPatientInfo, setScannedPatientInfo] = useState<{
+    name: string;
+    age: number;
+    gender: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
+    profileCode: string;
+  } | null>(null);
 
   // Password modal for going back
   const [showPasswordModal, setShowPasswordModal] = useState<boolean>(false);
@@ -182,66 +198,378 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
     setBirthYear(currentYear - 18);
   };
 
-  // Auto-submit when a valid QR found
-  const submitWithCode = async (codeText: string, overrides?: Partial<TakeNumberRequest>) => {
+  // Lấy thông tin bệnh nhân từ mã QR và hiển thị dialog chọn loại khám
+  const handleQRScanned = async (codeText: string) => {
     if (!codeText) return;
     const text = codeText.toString().trim();
 
-    let payload: TakeNumberRequest | null = null;
-    if (text.startsWith('PR-')) {
-      // Khi có mã QR, không gửi tuổi/tên/giới tính từ form để API tự lấy từ database
-      payload = { 
-        ...formData, 
-        patientProfileCode: text, 
-        appointmentCode: undefined,
-        // Xóa các trường này để API tự lấy từ database
-        patientAge: undefined,
-        patientName: undefined,
-        patientGender: undefined,
-      };
-    } else if (text.startsWith('APT-')) {
-      // Khi có mã QR, không gửi tuổi/tên/giới tính từ form để API tự lấy từ database
-      payload = { 
-        ...formData, 
-        appointmentCode: text, 
-        patientProfileCode: undefined,
-        // Xóa các trường này để API tự lấy từ database
-        patientAge: undefined,
-        patientName: undefined,
-        patientGender: undefined,
-      };
+    // Parse QR code: có thể có format "PP_01|PAT001" hoặc "APT-xxx|..." hoặc chỉ "PP_01" hoặc "APT-xxx"
+    // Lấy phần đầu tiên trước dấu | nếu có
+    let parsedCode = text;
+    if (text.includes('|')) {
+      const parts = text.split('|');
+      parsedCode = parts[0]?.trim() || text;
     }
-    if (!payload) return;
 
-    if (hasSubmittedRef.current || isSubmittingRef.current) return;
+    // Xử lý mã appointment (APT-)
+    if (parsedCode.startsWith('APT-')) {
+      console.log('📅 [APPOINTMENT QR] Processing appointment code:', parsedCode);
+      
+      // Double check để đảm bảo không có duplicate request
+      if (hasSubmittedRef.current || isSubmittingRef.current) {
+        console.log('⚠️ [APPOINTMENT QR] Already submitting, skipping');
+        return;
+      }
+      
+      // Set flag ngay lập tức để block các request khác
+      isSubmittingRef.current = true;
+      console.log('🔒 [APPOINTMENT QR] Lock set, proceeding with API call...');
+
+      try {
+        setLoading(true);
+        setError(null);
+        stopScanner();
+        
+        console.log('🌐 [APPOINTMENT QR] Calling API to get appointment info...');
+        // Lấy thông tin appointment từ API
+        const appointmentInfo = await apiService.getAppointmentByCode(parsedCode);
+        console.log('✅ [APPOINTMENT QR] Received appointment info:', appointmentInfo);
+        
+        if (!appointmentInfo || !appointmentInfo.patientProfile) {
+          setError('Không tìm thấy thông tin lịch hẹn.');
+          isSubmittingRef.current = false;
+          startScanner();
+          return;
+        }
+
+        const patientProfile = appointmentInfo.patientProfile;
+        
+        // Normalize gender từ database format sang enum format
+        const normalizeGender = (gender: string | null | undefined): 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN' => {
+          if (!gender) return 'UNKNOWN';
+          const genderLower = String(gender).toLowerCase();
+          if (genderLower === 'male' || genderLower === 'm' || genderLower === 'nam') {
+            return 'MALE';
+          } else if (genderLower === 'female' || genderLower === 'f' || genderLower === 'nữ') {
+            return 'FEMALE';
+          } else if (genderLower === 'other' || genderLower === 'o' || genderLower === 'khác') {
+            return 'OTHER';
+          }
+          return 'UNKNOWN';
+        };
+        
+        const normalizedGender: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN' = normalizeGender(patientProfile.gender);
+        
+        console.log('📋 [APPOINTMENT QR] Patient profile:', patientProfile);
+        console.log('📋 [APPOINTMENT QR] Normalized gender:', normalizedGender);
+        
+        // Lưu thông tin bệnh nhân
+        const scannedInfo = {
+          name: patientProfile.name,
+          age: patientProfile.age || 0,
+          gender: normalizedGender,
+          profileCode: patientProfile.profileCode,
+        };
+        setScannedPatientInfo(scannedInfo);
+        
+        // Cập nhật form với thông tin từ API
+        updateField('patientName', patientProfile.name);
+        updateField('patientAge', patientProfile.age || undefined);
+        updateField('patientGender', normalizedGender);
+        updateField('patientProfileCode', patientProfile.profileCode);
+        updateField('appointmentCode', parsedCode); // Điền mã appointment
+        if (patientProfile.isPregnant !== undefined) {
+          updateField('isPregnant', patientProfile.isPregnant);
+        }
+        if (patientProfile.isDisabled !== undefined) {
+          updateField('isDisabled', patientProfile.isDisabled);
+        }
+        
+        // Cập nhật birthYear dựa trên tuổi từ API
+        if (patientProfile.age) {
+          const calculatedBirthYear = currentYear - patientProfile.age;
+          setBirthYear(calculatedBirthYear);
+          // Tự động set isElderly = true nếu tuổi >= 75
+          updateField('isElderly', patientProfile.age >= 75);
+        }
+        
+        // Kiểm tra thời gian: nếu đến sớm hơn 15 phút so với lịch hẹn
+        let isTooEarly = false;
+        if (appointmentInfo.appointmentDate && appointmentInfo.startTime) {
+          try {
+            // appointmentDate format: "YYYY-MM-DD", startTime format: "HH:mm" hoặc "HH:mm:ss"
+            const dateStr = appointmentInfo.appointmentDate;
+            const timeStr = appointmentInfo.startTime.split(':').slice(0, 2).join(':'); // Chỉ lấy HH:mm
+            const appointmentDateTime = new Date(`${dateStr}T${timeStr}:00`);
+            const now = new Date();
+            
+            // Kiểm tra nếu appointmentDateTime hợp lệ
+            if (!isNaN(appointmentDateTime.getTime())) {
+              const diffMinutes = (appointmentDateTime.getTime() - now.getTime()) / (1000 * 60);
+              
+              if (diffMinutes > 15) {
+                isTooEarly = true;
+                console.log(`⚠️ [APPOINTMENT QR] Patient arrived too early: ${diffMinutes.toFixed(1)} minutes before appointment`);
+                console.log(`📅 [APPOINTMENT QR] Appointment time: ${appointmentDateTime.toLocaleString('vi-VN')}`);
+                console.log(`🕐 [APPOINTMENT QR] Current time: ${now.toLocaleString('vi-VN')}`);
+              } else {
+                console.log(`✅ [APPOINTMENT QR] Patient arrived on time or late: ${diffMinutes.toFixed(1)} minutes difference`);
+              }
+            } else {
+              console.warn('⚠️ [APPOINTMENT QR] Invalid appointment date/time format');
+            }
+          } catch (err) {
+            console.error('❌ [APPOINTMENT QR] Error calculating time difference:', err);
+          }
+        }
+        
+        // Lưu thông tin appointment để hiển thị dialog xác nhận
+        setScannedAppointmentInfo({
+          appointmentCode: parsedCode,
+          appointmentDate: appointmentInfo.appointmentDate,
+          startTime: appointmentInfo.startTime,
+          endTime: appointmentInfo.endTime,
+          doctorName: appointmentInfo.doctor?.name,
+          specialtyName: appointmentInfo.specialty?.name,
+          isTooEarly: isTooEarly,
+        });
+        
+        // Hiển thị dialog xác nhận thay vì tự động submit
+        console.log('✅ [APPOINTMENT QR] Successfully processed, showing confirmation dialog');
+        // Reset flag để cho phép user click xác nhận
+        isSubmittingRef.current = false;
+        setShowAppointmentConfirmDialog(true);
+      } catch (err: any) {
+        // Extract detailed error message
+        let errorMsg = 'Không thể lấy thông tin lịch hẹn từ QR.';
+        if (err?.message) {
+          errorMsg = err.message;
+        } else if (err?.status) {
+          errorMsg = `Lỗi ${err.status}: ${err.statusText || 'Không thể kết nối đến server'}`;
+        } else if (typeof err === 'string') {
+          errorMsg = err;
+        }
+        setError(errorMsg);
+        console.error('Get appointment from QR error:', err);
+        // Reset flag để có thể scan lại
+        isSubmittingRef.current = false;
+        // Tiếp tục quét lại
+        startScanner();
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // Xử lý mã patient profile (PP)
+    if (!parsedCode.startsWith('PP')) {
+      setError('Mã QR không hợp lệ. Vui lòng quét mã bệnh nhân (PP...) hoặc mã lịch hẹn (APT-...)');
+      // Reset flag nếu không phải mã hợp lệ (chỉ reset nếu đã được set từ scanner callback)
+      if (isSubmittingRef.current) {
+        isSubmittingRef.current = false;
+      }
+      return;
+    }
+
+    // Double check để đảm bảo không có duplicate request
+    if (hasSubmittedRef.current || isSubmittingRef.current) {
+      console.log('⚠️ [PATIENT PROFILE QR] Already submitting, skipping');
+      return;
+    }
+    
+    // Set flag ngay lập tức để block các request khác
+    isSubmittingRef.current = true;
+    console.log('🔒 [PATIENT PROFILE QR] Lock set, proceeding with API call...');
+
+    try {
+      setLoading(true);
+      setError(null);
+      stopScanner();
+      
+      // Lấy thông tin bệnh nhân từ mã profile (chỉ lấy phần mã profile, không lấy phần sau dấu |)
+      const patientInfo = await apiService.getPatientProfileByCode(parsedCode);
+      
+      // Lưu thông tin bệnh nhân
+      const scannedInfo = {
+        name: patientInfo.name,
+        age: patientInfo.age,
+        gender: patientInfo.gender,
+        profileCode: patientInfo.profileCode,
+      };
+      setScannedPatientInfo(scannedInfo);
+      
+      // Cập nhật form với thông tin từ API
+      updateField('patientName', patientInfo.name);
+      updateField('patientAge', patientInfo.age);
+      updateField('patientGender', patientInfo.gender);
+      updateField('patientProfileCode', patientInfo.profileCode);
+      if (patientInfo.isPregnant !== undefined) {
+        updateField('isPregnant', patientInfo.isPregnant);
+      }
+      if (patientInfo.isDisabled !== undefined) {
+        updateField('isDisabled', patientInfo.isDisabled);
+      }
+      
+      // Cập nhật birthYear dựa trên tuổi từ API
+      if (patientInfo.age) {
+        const calculatedBirthYear = currentYear - patientInfo.age;
+        setBirthYear(calculatedBirthYear);
+        // Tự động set isElderly = true nếu tuổi >= 75
+        updateField('isElderly', patientInfo.age >= 75);
+      }
+      
+      // Hiển thị dialog chọn loại khám (chỉ cho patient profile QR)
+      setShowServiceTypeDialog(true);
+      // KHÔNG reset isSubmittingRef ở đây - giữ nó để block các scan tiếp theo cho đến khi dialog đóng
+      console.log('✅ [PATIENT PROFILE QR] Successfully processed, showing service type dialog');
+    } catch (err: any) {
+      // Extract detailed error message
+      let errorMsg = 'Không thể lấy thông tin bệnh nhân từ QR.';
+      if (err?.message) {
+        errorMsg = err.message;
+      } else if (err?.status) {
+        errorMsg = `Lỗi ${err.status}: ${err.statusText || 'Không thể kết nối đến server'}`;
+      } else if (typeof err === 'string') {
+        errorMsg = err;
+      }
+      setError(errorMsg);
+      console.error('Get patient profile from QR error:', err);
+      // Reset flag để có thể scan lại
+      isSubmittingRef.current = false;
+      // Tiếp tục quét lại
+      startScanner();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Submit từ appointment confirmation (luôn isVIP = false)
+  const submitAppointmentConfirm = async () => {
+    console.log('🔵 [APPOINTMENT CONFIRM] Function called');
+    console.log('🔵 [APPOINTMENT CONFIRM] scannedPatientInfo:', scannedPatientInfo);
+    console.log('🔵 [APPOINTMENT CONFIRM] scannedAppointmentInfo:', scannedAppointmentInfo);
+    console.log('🔵 [APPOINTMENT CONFIRM] isSubmittingRef:', isSubmittingRef.current);
+    console.log('🔵 [APPOINTMENT CONFIRM] hasSubmittedRef:', hasSubmittedRef.current);
+    
+    if (!scannedPatientInfo) {
+      console.error('❌ [APPOINTMENT CONFIRM] No scanned patient info');
+      setError('Không có thông tin bệnh nhân. Vui lòng quét lại QR.');
+      return;
+    }
+
+    if (!scannedAppointmentInfo) {
+      console.error('❌ [APPOINTMENT CONFIRM] No scanned appointment info');
+      setError('Không có thông tin lịch hẹn. Vui lòng quét lại QR.');
+      return;
+    }
+
+    if (hasSubmittedRef.current || isSubmittingRef.current) {
+      console.log('⚠️ [APPOINTMENT CONFIRM] Already submitting, skipping');
+      return;
+    }
+    
     isSubmittingRef.current = true;
     hasSubmittedRef.current = true;
 
     try {
       setLoading(true);
       setError(null);
-      const res = await apiService.takeNumber({
-        ...payload,
-        ...(overrides || {}),
-      });
-      stopScanner();
+      setShowAppointmentConfirmDialog(false);
       
-      // Cập nhật form với dữ liệu từ API response nếu có
-      if (res?.patientInfo) {
-        const patientInfo = res.patientInfo;
-        // Cập nhật form với thông tin từ API
-        updateField('patientName', patientInfo.name);
-        updateField('patientAge', patientInfo.age);
-        updateField('patientGender', patientInfo.gender);
-        
-        // Cập nhật birthYear dựa trên tuổi từ API
-        if (patientInfo.age) {
-          const calculatedBirthYear = currentYear - patientInfo.age;
-          setBirthYear(calculatedBirthYear);
-          // Tự động set isElderly = true nếu tuổi >= 75
-          updateField('isElderly', patientInfo.age >= 75);
-        }
+      const payload: TakeNumberRequest = {
+        ...formData,
+        patientProfileCode: scannedPatientInfo.profileCode,
+        isVIP: false, // Appointment luôn là khám thường
+        appointmentCode: scannedAppointmentInfo.appointmentCode,
+        // Đảm bảo gửi đúng thông tin đã có
+        patientName: scannedPatientInfo.name,
+        patientAge: scannedPatientInfo.age,
+        patientGender: scannedPatientInfo.gender,
+      };
+      
+      console.log('🚀 [APPOINTMENT CONFIRM] Submitting take number request:', JSON.stringify(payload, null, 2));
+      const res = await apiService.takeNumber(payload);
+      console.log('✅ [APPOINTMENT CONFIRM] Successfully got number:', res);
+      
+      // QUAN TRỌNG: Clear tất cả state liên quan để tránh dialog tự động hiển thị lại
+      setScannedAppointmentInfo(null);
+      setScannedPatientInfo(null);
+      setShowAppointmentConfirmDialog(false);
+      
+      // Reset flags và QR scan tracking
+      isSubmittingRef.current = false;
+      // QUAN TRỌNG: Giữ hasSubmittedRef = true để tránh submit lại cho đến khi form được reset
+      // hasSubmittedRef sẽ được reset trong useEffect khi result = null
+      lastCodeRef.current = null;
+      lastScanTimeRef.current = 0;
+      
+      setResult(res);
+    } catch (err: any) {
+      // Extract detailed error message
+      let errorMsg = 'Không thể bốc số từ QR.';
+      if (err?.message) {
+        errorMsg = err.message;
+      } else if (err?.status) {
+        errorMsg = `Lỗi ${err.status}: ${err.statusText || 'Không thể kết nối đến server'}`;
+      } else if (typeof err === 'string') {
+        errorMsg = err;
       }
+      setError(errorMsg);
+      console.error('❌ [APPOINTMENT CONFIRM] Take number from appointment QR error:', err);
+      // Mở lại dialog để thử lại
+      setShowAppointmentConfirmDialog(true);
+      // Reset flags để có thể thử lại
+      isSubmittingRef.current = false;
+      hasSubmittedRef.current = false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Submit với thông tin đã có và lựa chọn loại khám (cho patient profile QR)
+  const submitWithScannedInfo = async (isVIP: boolean) => {
+    if (!scannedPatientInfo) {
+      console.error('❌ [SUBMIT] No scanned patient info');
+      return;
+    }
+
+    if (hasSubmittedRef.current || isSubmittingRef.current) {
+      console.log('⚠️ [SUBMIT] Already submitting, skipping');
+      return;
+    }
+    
+    isSubmittingRef.current = true;
+    hasSubmittedRef.current = true;
+
+    try {
+      setLoading(true);
+      setError(null);
+      setShowServiceTypeDialog(false);
+      
+      const payload: TakeNumberRequest = {
+        ...formData,
+        patientProfileCode: scannedPatientInfo.profileCode,
+        isVIP: isVIP,
+        // Đảm bảo gửi đúng thông tin đã có
+        patientName: scannedPatientInfo.name,
+        patientAge: scannedPatientInfo.age,
+        patientGender: scannedPatientInfo.gender,
+      };
+      
+      console.log('🚀 [SUBMIT] Submitting take number request:', payload);
+      const res = await apiService.takeNumber(payload);
+      console.log('✅ [SUBMIT] Successfully got number:', res);
+      
+      // QUAN TRỌNG: Clear tất cả state liên quan để tránh dialog tự động hiển thị lại
+      setScannedPatientInfo(null);
+      setShowServiceTypeDialog(false);
+      
+      // Reset flags và QR scan tracking
+      isSubmittingRef.current = false;
+      // QUAN TRỌNG: Giữ hasSubmittedRef = true để tránh submit lại cho đến khi form được reset
+      // hasSubmittedRef sẽ được reset trong useEffect khi result = null
+      lastCodeRef.current = null;
+      lastScanTimeRef.current = 0;
       
       setResult(res);
     } catch (err: any) {
@@ -256,6 +584,10 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
       }
       setError(errorMsg);
       console.error('Take number from QR error:', err);
+      // Mở lại dialog để thử lại (chỉ cho patient profile QR)
+      if (scannedPatientInfo) {
+        setShowServiceTypeDialog(true);
+      }
     } finally {
       isSubmittingRef.current = false;
       setLoading(false);
@@ -292,20 +624,71 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
         if (result?.getText) {
           const text = (result.getText() || '').toString().trim();
           const now = Date.now();
-          if (text === lastCodeRef.current && now - lastScanTimeRef.current < 3000) {
+          
+          console.log('🔍 [QR SCANNER] Raw QR text:', text);
+          console.log('🔍 [QR SCANNER] hasSubmittedRef:', hasSubmittedRef.current);
+          console.log('🔍 [QR SCANNER] isSubmittingRef:', isSubmittingRef.current);
+          console.log('🔍 [QR SCANNER] lastCodeRef:', lastCodeRef.current);
+          console.log('🔍 [QR SCANNER] Time since last scan:', now - lastScanTimeRef.current);
+          
+          // Kiểm tra duplicate và đang xử lý TRƯỚC KHI parse
+          if (hasSubmittedRef.current || isSubmittingRef.current) {
+            console.log('⚠️ [QR SCANNER] Already processing, ignoring');
             return;
           }
-          if (text.startsWith('PR-') || text.startsWith('APT-')) {
+          
+          // Check duplicate scan (tăng thời gian debounce lên 5 giây)
+          if (text === lastCodeRef.current && now - lastScanTimeRef.current < 5000) {
+            console.log('🔍 [QR SCANNER] Duplicate scan, ignoring');
+            return;
+          }
+          
+          // Parse QR code để lấy mã profile hoặc appointment
+          // QR code có thể có format:
+          // - "PP_01|PAT001" hoặc chỉ "PP_01" (patient profile)
+          // - "APT-xxx" (appointment) - chỉ mã appointment code đơn giản
+          let parsedCode = text;
+          
+          // Nếu có dấu |, lấy phần đầu tiên
+          if (text.includes('|')) {
+            const parts = text.split('|');
+            parsedCode = parts[0]?.trim() || text;
+            console.log('🔍 [QR SCANNER] Parsed code (before |):', parsedCode);
+          }
+          
+          console.log('🔍 [QR SCANNER] Final parsed code:', parsedCode);
+          console.log('🔍 [QR SCANNER] Starts with PP?', parsedCode.startsWith('PP'));
+          console.log('🔍 [QR SCANNER] Starts with APT-?', parsedCode.startsWith('APT-'));
+          
+          // Xử lý cả mã PP (patient profile) và APT- (appointment)
+          if (parsedCode.startsWith('PP') || parsedCode.startsWith('APT-')) {
+            console.log('✅ [QR SCANNER] Valid QR code detected:', parsedCode);
+            
+            // QUAN TRỌNG: Set flags TRƯỚC KHI xử lý để tránh duplicate requests
             lastCodeRef.current = text;
             lastScanTimeRef.current = now;
-            if (hasSubmittedRef.current || isSubmittingRef.current) return;
-            try { scannerControlsRef.current?.stop?.(); } catch {}
+            // KHÔNG set isSubmittingRef ở đây - để handleQRScanned tự set sau khi check
+            
+            // Dừng scanner ngay lập tức
+            try { 
+              scannerControlsRef.current?.stop?.(); 
+              console.log('🛑 [QR SCANNER] Scanner stopped');
+            } catch (e) {
+              console.error('Error stopping scanner:', e);
+            }
             scanningActiveRef.current = false;
-            // Ask user for priority info before submit
-            setPendingCode(text);
-            setConfirmIsPregnant(false);
-            setConfirmIsDisabled(false);
-            setShowConfirm(true);
+            
+            console.log('🚀 [QR SCANNER] Calling handleQRScanned with:', parsedCode);
+            // Gọi handleQRScanned - nó sẽ tự set isSubmittingRef sau khi check
+            handleQRScanned(parsedCode).catch((err) => {
+              console.error('❌ [QR SCANNER] Error in handleQRScanned:', err);
+              // Reset flags nếu có lỗi để có thể scan lại
+              isSubmittingRef.current = false;
+              lastCodeRef.current = null;
+              lastScanTimeRef.current = 0;
+            });
+          } else {
+            console.log('❌ [QR SCANNER] QR code does not match expected format (PP or APT-), ignoring');
           }
         }
         if (err && (err as any).name === 'NotFoundException') {
@@ -419,8 +802,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
         <div class="row">
           <div class="cell"><span class="label">Tên:</span> ${t.patientName}</div>
           <div class="cell"><span class="label">Quầy:</span> ${t.counterCode} - ${t.counterName}</div>
-          <div class="cell"><span class="label">Chờ ước tính:</span> ${t.estimatedWaitTime} phút</div>
-          <div class="cell"><span class="label">Ưu tiên:</span> ${t.priorityLevel}</div>
+          <div class="cell"><span class="label">Ưu tiên:</span> ${t.priorityLevel || 'Không có'}</div>
           <div class="cell"><span class="label">Giờ nhận:</span> ${new Date(t.assignedAt).toLocaleTimeString()}</div>
         </div>
         </body></html>`;
@@ -450,8 +832,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                 <div className="grid grid-cols-2 gap-x-8 gap-y-3 text-gray-800 text-base">
                   <div><span className="font-semibold">Tên:</span> {t.patientName}</div>
                   <div><span className="font-semibold">Quầy:</span> {t.counterCode} - {t.counterName}</div>
-                  <div><span className="font-semibold">Chờ ước tính:</span> {t.estimatedWaitTime} phút</div>
-                  <div><span className="font-semibold">Ưu tiên:</span> {t.priorityLevel}</div>
+                  <div><span className="font-semibold">Ưu tiên:</span> {t.priorityLevel || 'Không có'}</div>
                   <div><span className="font-semibold">Giờ nhận:</span> {new Date(t.assignedAt).toLocaleTimeString()}</div>
                 </div>
                 <div className="mt-6 flex justify-center gap-3">
@@ -734,65 +1115,150 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
           </div>
         </div>
 
-        {/* Confirm priority modal */}
-        {showConfirm && (
+        {/* Dialog chọn loại khám sau khi quét QR patient profile (PP) */}
+        {showServiceTypeDialog && scannedPatientInfo && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg shadow-xl border border-gray-200 p-6 w-[560px]">
-              <h3 className="text-2xl font-bold text-gray-900 mb-2">Xác nhận thông tin ưu tiên</h3>
-              <p className="text-sm text-gray-600 mb-6">Vui lòng xác nhận các tuỳ chọn ưu tiên (nếu có):</p>
-              <div className="space-y-3 mb-6">
-                <label className={`flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${confirmIsPregnant ? 'border-pink-300 bg-pink-50' : 'border-gray-200 hover:border-gray-300'} ${formData.patientGender === 'MALE' ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                  <input 
-                    type="checkbox" 
-                    checked={confirmIsPregnant} 
-                    onChange={e => {
-                      const checked = e.target.checked;
-                      if (checked && formData.patientGender === 'OTHER') {
-                        setGender('FEMALE');
-                      }
-                      setConfirmIsPregnant(checked);
-                    }}
-                    disabled={formData.patientGender === 'MALE'}
-                    className="w-5 h-5 text-pink-600 focus:ring-pink-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                  />
-                  <span className={`text-sm font-medium ${formData.patientGender === 'MALE' ? 'text-gray-400' : 'text-gray-700'}`}>
-                    Mang thai
-                  </span>
-                </label>
-                <label className={`flex items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-all ${confirmIsDisabled ? 'border-blue-300 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}>
-                  <input 
-                    type="checkbox" 
-                    checked={confirmIsDisabled} 
-                    onChange={e => setConfirmIsDisabled(e.target.checked)}
-                    className="w-5 h-5 text-blue-600 focus:ring-blue-500"
-                  />
-                  <span className="text-sm font-medium text-gray-700">Khuyết tật</span>
-                </label>
+              <h3 className="text-2xl font-bold text-gray-900 mb-2">Chọn loại khám</h3>
+              <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+                <p className="text-sm text-gray-600 mb-2">Thông tin bệnh nhân:</p>
+                <div className="space-y-1 text-sm">
+                  <p><span className="font-semibold">Tên:</span> {scannedPatientInfo.name}</p>
+                  <p><span className="font-semibold">Tuổi:</span> {scannedPatientInfo.age} tuổi</p>
+                  <p><span className="font-semibold">Giới tính:</span> {
+                    scannedPatientInfo.gender === 'MALE' ? 'Nam' : 
+                    scannedPatientInfo.gender === 'FEMALE' ? 'Nữ' : 
+                    scannedPatientInfo.gender === 'OTHER' ? 'Khác' : 'Không xác định'
+                  }</p>
+                  <p><span className="font-semibold">Mã hồ sơ:</span> {scannedPatientInfo.profileCode}</p>
+                </div>
               </div>
-              {formData.patientGender === 'MALE' && (
-                <p className="text-xs text-gray-500 mb-4">* Không thể chọn "Mang thai" khi giới tính là Nam</p>
-              )}
+              <p className="text-sm text-gray-600 mb-6">Vui lòng chọn loại khám:</p>
+              <div className="space-y-3 mb-6">
+                <button
+                  onClick={() => submitWithScannedInfo(false)}
+                  className="w-full p-4 border-2 border-gray-300 rounded-lg hover:border-gray-400 hover:bg-gray-50 transition-all text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-5 h-5 border-2 border-gray-400 rounded-full flex items-center justify-center">
+                      <div className="w-3 h-3 bg-gray-900 rounded-full"></div>
+                    </div>
+                    <div>
+                      <p className="font-semibold text-gray-900">Khám thường</p>
+                      <p className="text-sm text-gray-600">Khám theo quy trình tiêu chuẩn</p>
+                    </div>
+                  </div>
+                </button>
+                <button
+                  onClick={() => submitWithScannedInfo(true)}
+                  className="w-full p-4 border-2 border-purple-300 bg-purple-50 rounded-lg hover:border-purple-400 hover:bg-purple-100 transition-all text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-5 h-5 border-2 border-purple-600 rounded-full flex items-center justify-center">
+                      <div className="w-3 h-3 bg-purple-600 rounded-full"></div>
+                    </div>
+                    <div>
+                      <p className="font-semibold text-purple-900">Khám dịch vụ</p>
+                      <p className="text-sm text-purple-700">Khám theo dịch vụ VIP</p>
+                    </div>
+                  </div>
+                </button>
+              </div>
               <div className="flex justify-end gap-3">
                 <button 
                   className="px-6 py-3 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 transition-all" 
-                  onClick={() => { setShowConfirm(false); setPendingCode(null); setScannerStatus('Đang quét...'); startScanner(); }}
+                  onClick={() => { 
+                    setShowServiceTypeDialog(false); 
+                    setScannedPatientInfo(null);
+                    setScannerStatus('Đang quét...');
+                    // Reset flags để có thể scan lại
+                    isSubmittingRef.current = false;
+                    lastCodeRef.current = null;
+                    lastScanTimeRef.current = 0;
+                    startScanner(); 
+                  }}
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Dialog xác nhận lấy số từ appointment QR */}
+        {showAppointmentConfirmDialog && scannedAppointmentInfo && scannedPatientInfo && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <div className="bg-white rounded-lg shadow-xl border border-gray-200 p-6 w-[560px]">
+              <h3 className="text-2xl font-bold text-gray-900 mb-2">Xác nhận lấy số dựa vào lịch!</h3>
+              
+              <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+                <p className="text-sm text-gray-600 mb-2">Thông tin lịch hẹn:</p>
+                <div className="space-y-1 text-sm">
+                  <p><span className="font-semibold">Mã lịch hẹn:</span> {scannedAppointmentInfo.appointmentCode}</p>
+                  {scannedAppointmentInfo.appointmentDate && (
+                    <p><span className="font-semibold">Ngày:</span> {new Date(scannedAppointmentInfo.appointmentDate).toLocaleDateString('vi-VN')}</p>
+                  )}
+                  {scannedAppointmentInfo.startTime && (
+                    <p><span className="font-semibold">Giờ hẹn:</span> {scannedAppointmentInfo.startTime}</p>
+                  )}
+                  {scannedAppointmentInfo.doctorName && (
+                    <p><span className="font-semibold">Bác sĩ:</span> {scannedAppointmentInfo.doctorName}</p>
+                  )}
+                  {scannedAppointmentInfo.specialtyName && (
+                    <p><span className="font-semibold">Chuyên khoa:</span> {scannedAppointmentInfo.specialtyName}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+                <p className="text-sm text-gray-600 mb-2">Thông tin bệnh nhân:</p>
+                <div className="space-y-1 text-sm">
+                  <p><span className="font-semibold">Tên:</span> {scannedPatientInfo.name}</p>
+                  <p><span className="font-semibold">Tuổi:</span> {scannedPatientInfo.age} tuổi</p>
+                  <p><span className="font-semibold">Mã hồ sơ:</span> {scannedPatientInfo.profileCode}</p>
+                </div>
+              </div>
+
+              {scannedAppointmentInfo.isTooEarly && (
+                <div className="mb-6 p-4 bg-yellow-50 border-2 border-yellow-300 rounded-lg">
+                  <div className="flex items-start gap-3">
+                    <div className="text-yellow-600 text-xl">⚠️</div>
+                    <div>
+                      <p className="font-semibold text-yellow-900 mb-1">Lưu ý</p>
+                      <p className="text-sm text-yellow-800">
+                        Bạn đến quá sớm so với lịch nên sẽ không được ưu tiên nhé, bạn có muốn xác nhận không?
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3">
+                <button 
+                  className="px-6 py-3 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 transition-all" 
+                  onClick={() => { 
+                    setShowAppointmentConfirmDialog(false); 
+                    setScannedAppointmentInfo(null);
+                    setScannedPatientInfo(null);
+                    setScannerStatus('Đang quét...');
+                    // Reset flags để có thể scan lại
+                    isSubmittingRef.current = false;
+                    lastCodeRef.current = null;
+                    lastScanTimeRef.current = 0;
+                    startScanner(); 
+                  }}
                 >
                   Hủy
                 </button>
                 <button 
-                  className="px-6 py-3 bg-gray-900 text-white font-bold rounded-lg hover:bg-gray-800 transition-all shadow-lg" 
+                  className="px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-all disabled:bg-gray-400 disabled:cursor-not-allowed" 
                   onClick={() => {
-                    const code = pendingCode;
-                    setShowConfirm(false);
-                    if (code) {
-                      submitWithCode(code, {
-                        isPregnant: confirmIsPregnant,
-                        isDisabled: confirmIsDisabled,
-                      });
-                    }
+                    console.log('🟢 [BUTTON] Xác nhận button clicked');
+                    submitAppointmentConfirm();
                   }}
+                  disabled={isSubmittingRef.current || loading}
                 >
-                  Tiếp tục bốc số
+                  {loading ? 'Đang xử lý...' : 'Xác nhận'}
                 </button>
               </div>
             </div>
