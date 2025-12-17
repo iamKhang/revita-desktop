@@ -57,6 +57,7 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
     gender: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
     profileCode: string;
   } | null>(null);
+  const [searchingPatientByPhone, setSearchingPatientByPhone] = useState(false);
 
   // Password modal for going back
   const [showPasswordModal, setShowPasswordModal] = useState<boolean>(false);
@@ -69,6 +70,57 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
   const updateField = (field: keyof TakeNumberRequest, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
+
+  // Tự động tìm PatientProfile khi nhập số điện thoại
+  useEffect(() => {
+    const phone = formData.patientPhone?.trim();
+    
+    // Chỉ tìm kiếm nếu:
+    // - Có số điện thoại (ít nhất 10 ký tự)
+    // - Chưa có patientProfileCode hoặc appointmentCode (để tránh ghi đè khi đã quét QR)
+    // - Chưa có tên bệnh nhân (để tránh ghi đè khi đã nhập thủ công)
+    if (phone && phone.length >= 10 && !formData.patientProfileCode && !formData.appointmentCode && !formData.patientName) {
+      const timeoutId = setTimeout(async () => {
+        setSearchingPatientByPhone(true);
+        try {
+          const patientInfo = await apiService.getPatientProfileByPhone(phone);
+          if (patientInfo) {
+            // Tự động điền thông tin
+            updateField('patientName', patientInfo.name);
+            updateField('patientAge', patientInfo.age);
+            updateField('patientGender', patientInfo.gender);
+            updateField('patientProfileCode', patientInfo.profileCode);
+            if (patientInfo.isPregnant !== undefined) {
+              updateField('isPregnant', patientInfo.isPregnant);
+            }
+            if (patientInfo.isDisabled !== undefined) {
+              updateField('isDisabled', patientInfo.isDisabled);
+            }
+            
+            // Cập nhật birthYear
+            if (patientInfo.dateOfBirth) {
+              const birthDate = new Date(patientInfo.dateOfBirth);
+              setBirthYear(birthDate.getFullYear());
+            } else if (patientInfo.age) {
+              const calculatedBirthYear = currentYear - patientInfo.age;
+              setBirthYear(calculatedBirthYear);
+            }
+            
+            // Tự động set isElderly nếu tuổi >= 75
+            if (patientInfo.age >= 75) {
+              updateField('isElderly', true);
+            }
+          }
+        } catch (error) {
+          console.error('Error searching patient by phone:', error);
+        } finally {
+          setSearchingPatientByPhone(false);
+        }
+      }, 500); // Debounce 500ms
+      
+      return () => clearTimeout(timeoutId);
+    }
+  }, [formData.patientPhone, formData.patientProfileCode, formData.appointmentCode, formData.patientName, currentYear]);
 
   const handleBackClick = () => {
     setShowPasswordModal(true);
@@ -928,13 +980,23 @@ const KioskScreen: React.FC<KioskScreenProps> = ({ onBack }) => {
                     />
                   </div>
                   <div>
-                    <label className="block text-gray-700 mb-2 text-sm font-medium">Số điện thoại</label>
+                    <label className="block text-gray-700 mb-2 text-sm font-medium">
+                      Số điện thoại
+                      {searchingPatientByPhone && (
+                        <span className="ml-2 text-xs text-blue-600">(Đang tìm kiếm...)</span>
+                      )}
+                    </label>
                     <input 
                       className="w-full border-2 border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent transition-all" 
                       value={formData.patientPhone || ''} 
                       onChange={e => updateField('patientPhone', e.target.value)} 
-                      placeholder="VD: 0123456789" 
+                      placeholder="VD: 0123456789 (Tự động tìm thông tin nếu có)" 
                     />
+                    {formData.patientProfileCode && (
+                      <p className="mt-1 text-xs text-green-600">
+                        ✓ Đã tìm thấy hồ sơ: {formData.patientProfileCode}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-gray-700 mb-2 text-sm font-medium">Năm sinh</label>

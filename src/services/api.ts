@@ -328,6 +328,77 @@ class ApiService {
   }> {
     return this.request(`/api/appointment-booking/appointments/code/${encodeURIComponent(code)}`);
   }
+
+  // Patient Profile: Get patient profile by phone number
+  async getPatientProfileByPhone(phone: string): Promise<{
+    name: string;
+    age: number;
+    gender: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
+    profileCode: string;
+    dateOfBirth?: string;
+    phone?: string;
+    isPregnant?: boolean;
+    isDisabled?: boolean;
+  } | null> {
+    try {
+      const response = await this.request<any>(
+        `/api/patient-profiles/search?phone=${encodeURIComponent(phone)}`,
+        {
+          method: 'GET',
+        }
+      );
+      
+      // Response có thể là array hoặc object với data array
+      const profiles = Array.isArray(response) ? response : (response?.data || []);
+      
+      if (!profiles || profiles.length === 0) {
+        return null;
+      }
+      
+      // Lấy profile đầu tiên (mới nhất nếu đã được sort)
+      const profile = profiles[0];
+      
+      // Calculate age from dateOfBirth
+      let age = 0;
+      if (profile.dateOfBirth) {
+        const birthDate = new Date(profile.dateOfBirth);
+        const today = new Date();
+        age = today.getFullYear() - birthDate.getFullYear();
+        const monthDiff = today.getMonth() - birthDate.getMonth();
+        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+          age--;
+        }
+      }
+      
+      // Normalize gender
+      const normalizeGender = (gender: string | null | undefined): 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN' => {
+        if (!gender) return 'UNKNOWN';
+        const genderLower = gender.toLowerCase();
+        if (genderLower === 'male' || genderLower === 'm' || genderLower === 'nam') {
+          return 'MALE';
+        } else if (genderLower === 'female' || genderLower === 'f' || genderLower === 'nữ') {
+          return 'FEMALE';
+        } else if (genderLower === 'other' || genderLower === 'o' || genderLower === 'khác') {
+          return 'OTHER';
+        }
+        return 'UNKNOWN';
+      };
+      
+      return {
+        name: profile.name || '',
+        age,
+        gender: normalizeGender(profile.gender),
+        profileCode: profile.profileCode || '',
+        dateOfBirth: profile.dateOfBirth,
+        phone: profile.phone,
+        isPregnant: profile.isPregnant,
+        isDisabled: profile.isDisabled,
+      };
+    } catch (error) {
+      console.error('Error getting patient profile by phone:', error);
+      return null;
+    }
+  }
 }
 
 export const apiService = new ApiService();
